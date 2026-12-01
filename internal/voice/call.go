@@ -23,6 +23,7 @@ import (
 )
 
 const signalingTimeout = 30 * time.Second
+const mediaLogInterval = 30 * time.Second
 
 const maxRTCPPacketBytes = 1500
 
@@ -50,6 +51,9 @@ type peer struct {
 	failureMu sync.Mutex
 	failure   error
 	abort     context.CancelCauseFunc
+
+	controlMessages atomic.Uint64
+	micRTCPReads    atomic.Uint64
 }
 
 //nolint:funlen,gocognit // Callback closures share peer teardown and cancellation state; keep their registration together.
@@ -135,6 +139,7 @@ func newPeer(
 	}
 	p.dc.OnOpen(sync.OnceFunc(func() { close(p.ready) }))
 	p.dc.OnMessage(func(message webrtc.DataChannelMessage) {
+		p.controlMessages.Add(1)
 		if !message.IsString {
 			p.fail(errors.New("unexpected binary voice control message"))
 			return
@@ -184,6 +189,7 @@ func newPeer(
 				}
 				return
 			}
+			p.micRTCPReads.Add(1)
 		}
 	})
 	return p, nil
@@ -449,12 +455,20 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 		e.revoke(context.Canceled)
 		return errors.Join(e.output.close(), p.close())
 	})
+	setupStage := "ice-gathering"
+	var mediaReadyAt time.Time
 	defer func() {
 		cleanupErr := shutdown()
 		workers.Wait()
 		result = p.outcome(result)
 		if cleanupErr != nil {
 			result = errors.Join(result, cleanupErr)
+		}
+		if errors.Is(result, errSetupTimeout) {
+			result = fmt.Errorf("%w (stage=%s)", result, setupStage)
+		}
+		if !mediaReadyAt.IsZero() {
+			logMediaProgress(p, capture, mediaReadyAt, "final")
 		}
 	}()
 	stopPeerCancel := context.AfterFunc(p.ctx, func() {
@@ -463,6 +477,7 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 		}
 	})
 	defer stopPeerCancel()
+	setupStarted := time.Now()
 	setupCtx, finishSetup := context.WithTimeoutCause(ctx, setupTimeout, errSetupTimeout)
 	defer finishSetup()
 	stopSetupTimeout := context.AfterFunc(setupCtx, func() {
@@ -479,6 +494,7 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if err != nil {
 		return errors.New("cannot encode voice session")
 	}
+	setupStage = "https-signaling"
 	answer, err := exchangeOffer(setupCtx, client, auth, offer, session)
 	if err != nil {
 		return complete(err)
@@ -486,12 +502,17 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if cause := context.Cause(setupCtx); cause != nil {
 		return complete(cause)
 	}
+	setupStage = "apply-remote-answer"
 	if err = p.accept(answer); err != nil {
 		return err
+	}
+	if cause := context.Cause(setupCtx); cause != nil {
+		return complete(cause)
 	}
 	// Closing Pion during SDP application can remove the ICE agent it is still using.
 	stopShutdown := context.AfterFunc(e.ctx, func() { _ = shutdown() })
 	defer stopShutdown()
+	setupStage = "webrtc-control-channel"
 	select {
 	case <-setupCtx.Done():
 	case <-p.ready:
@@ -499,6 +520,7 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if cause := context.Cause(setupCtx); cause != nil {
 		return complete(cause)
 	}
+	setupStage = "alsa-playback"
 	if err = e.output.open(); err != nil {
 		return err
 	}
@@ -506,6 +528,7 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if cause := context.Cause(setupCtx); cause != nil {
 		return complete(cause)
 	}
+	setupStage = "ready-cue"
 	e.readyPlayerStarted, err = playCue(setupCtx, readyCueFrequency)
 	if err != nil {
 		return complete(err)
@@ -517,16 +540,21 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if err = capture.beginStreaming(ctx); err != nil {
 		return complete(err)
 	}
-	e.report.Print("Voice media ready.")
+	mediaReadyAt = time.Now()
+	e.report.Printf("Voice media ready. Setup took %s.", mediaReadyAt.Sub(setupStarted).Round(time.Millisecond))
 	workers.Go(func() {
 		if sendErr := e.output.send(ctx, p.mic, capture.input); sendErr != nil {
 			e.revoke(sendErr)
 		}
 	})
+	ticker := time.NewTicker(mediaLogInterval)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return complete(context.Cause(ctx))
+		case <-ticker.C:
+			logMediaProgress(p, capture, mediaReadyAt, "progress")
 		case track := <-p.tracks:
 			workers.Go(func() {
 				if receiveErr := e.output.receive(ctx, track); receiveErr != nil {
@@ -535,4 +563,19 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 			})
 		}
 	}
+}
+
+func logMediaProgress(p *peer, capture *stationCapture, started time.Time, phase string) {
+	a := capture.epoch.output
+	writes := a.media.micWrites.Load()
+	encoded := a.media.micEncoded.Load()
+	enqueued, queued := capture.microphoneProgress()
+	decoded := a.media.remoteDecoded.Load()
+	p.report.Printf(
+		"Voice media %s: elapsed=%s mic_enqueued=%d mic_encoded=%d mic_writes=%d mic_queue=%d "+
+			"mic_rtcp_reads=%d control_messages=%d remote_rtp=%d remote_decoded=%d playback_pcm_frames=%d playback_drops=%d",
+		phase, time.Since(started).Round(time.Second), enqueued, encoded, writes, queued,
+		p.micRTCPReads.Load(), p.controlMessages.Load(), a.media.remoteRTP.Load(), decoded,
+		a.media.playbackFrames.Load(), a.playbackDrops.Load(),
+	)
 }

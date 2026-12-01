@@ -267,8 +267,8 @@ Logs use **UTC timestamps** and live at `/tmp/yandex-station-chatgpt-voice.log`.
 viewer can print `Canceled`; the client keeps running. For an ADB shell, run `make shell`. For the
 full command list, run `make help`.
 
-Worker output rotates between the log and its `.1` file, with 512 KiB per segment. If a running
-`make logs` stops showing new entries after rotation, close it with Ctrl+C and run it again.
+Worker output rotates between the log and its `.1` file, with 512 KiB per segment. `make logs`
+continues to follow the current log after rotation.
 
 ### Start after a Station reboot
 
@@ -434,12 +434,34 @@ Station has the same network access. `status` is not a ChatGPT connection test.
 </details>
 
 <details>
+<summary>High tone, but no reply</summary>
+
+Note when you spoke. In `make logs`, look for `Voice media progress` lines every 30 seconds during
+the call and `Voice media final` when it ends. Include those lines and any nearby errors in the
+issue. The counters start over on each call.
+
+- `mic_enqueued`, `mic_encoded`, and `mic_writes` track microphone frames queued, encoded, and
+  handed to the local WebRTC sender. `mic_queue` is the current backlog.
+- `remote_rtp` counts incoming audio packets, including padding. `remote_decoded` counts Opus
+  packets decoded. `playback_pcm_frames` counts stereo sample frames handed to the playback
+  callback. `playback_drops` counts audio blocks dropped because the playback queue was full.
+- `mic_rtcp_reads` and `control_messages` count reads on the microphone's WebRTC feedback stream and
+  incoming messages on the Voice control channel.
+
+These are local observations. They cannot tell whether ChatGPT heard speech or the speaker produced
+audible sound.
+
+</details>
+
+<details>
 <summary>Client stopped, or Station audio reports i/o timeout</summary>
 
 A native audio fault stops the worker. The supervisor tries at most two replacements, then stops.
 Inspect `make logs`, run `make restart`, wait more than three seconds, then run `make status` again.
 The audio service can connect without delivering audio. An initial `Yandex wake detection armed.`
 message alone does not prove capture works.
+
+If `processed capture queue overflow` appears in the log, [update the client](#update-the-client).
 
 </details>
 
@@ -458,8 +480,12 @@ message alone does not prove capture works.
 | `received a Cloudflare challenge`                                           | Check the [Station's network route](#1-check-the-station-and-chatgpt).                   |
 | `voice signaling returned HTTP 403`                                         | Try browser Voice with the same account and network route as the Station.                |
 | `voice signaling HTTPS request failed`                                      | Check the [Station's network route](#1-check-the-station-and-chatgpt).                   |
-| `voice connection setup timed out`                                          | Check the [network](#1-check-the-station-and-chatgpt). Run `make logs` for audio errors. |
+| `voice connection setup timed out`                                          | Run `make logs` and note the setup stage as described below.                             |
 | `voice signaling returned HTTP` 400 or 422, or `voice session error`        | Restore the voice settings to defaults, restart, and check service compatibility.        |
+
+For a setup timeout, include the `stage` from `make logs`. Check the
+[network route](#1-check-the-station-and-chatgpt) for ICE, HTTPS, or WebRTC stages. For
+`alsa-playback` or `ready-cue`, check the log for playback errors.
 
 `make login` shows the Station's error after `Station command failed (1).` Rejected sessions log a
 status or fixed error without the rejected value, cookies, or response body. Detection rearms for a

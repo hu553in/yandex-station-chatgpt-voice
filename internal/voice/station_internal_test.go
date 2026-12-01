@@ -899,6 +899,9 @@ func TestCapturePhasesDiscardWakeAndConnectingAudio(t *testing.T) {
 	if cause := context.Cause(e.ctx); !errors.Is(cause, errCaptureOverflow) {
 		t.Fatal("live capture overflow did not revoke the attempt", cause)
 	}
+	if enqueued, queued := c.microphoneProgress(); enqueued != 1+captureQueueFrames || queued != captureQueueFrames {
+		t.Fatalf("got %d microphone frames enqueued, %d still queued after overflow", enqueued, queued)
+	}
 	for i := range captureQueueFrames {
 		nextFrame := <-c.input
 		if nextFrame.epoch != 7 || nextFrame.sequence != uint64(i+2) || nextFrame.pcm != [captureSamples]int16{} {

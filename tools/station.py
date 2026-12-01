@@ -676,7 +676,7 @@ def main():  # noqa: PLR0912, PLR0915
         adb_shell(args, COMMON + "true\n")
         command = [args.adb, "-s", args.serial, "shell"]
         if args.action == "logs":
-            command.append(f"tail -n 100 -f {shlex.quote(LOG)}")
+            command.append(f"tail -n 100 -F {shlex.quote(LOG)}")
         # Run the explicitly selected ADB argv without a host shell.
         exit_code = subprocess.call(command)  # nosec B603
         raise SystemExit(exit_code)

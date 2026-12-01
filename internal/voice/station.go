@@ -161,13 +161,14 @@ const (
 )
 
 type stationCapture struct {
-	mu       sync.Mutex
-	epoch    *stationEpoch
-	phase    capturePhase
-	partial  captureFrame
-	used     int
-	detector chan captureFrame
-	input    chan captureFrame
+	mu                  sync.Mutex
+	epoch               *stationEpoch
+	phase               capturePhase
+	partial             captureFrame
+	used                int
+	firstStreamSequence uint64
+	detector            chan captureFrame
+	input               chan captureFrame
 }
 
 func newStationCapture(e *stationEpoch) *stationCapture {
@@ -207,7 +208,14 @@ func (c *stationCapture) beginStreaming(ctx context.Context) error {
 	}
 	c.phase = captureStreaming
 	c.used = 0
+	c.firstStreamSequence = c.partial.sequence
 	return nil
+}
+
+func (c *stationCapture) microphoneProgress() (uint64, int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.partial.sequence - c.firstStreamSequence, len(c.input)
 }
 
 func (c *stationCapture) pushPCM(pcm []byte) error {

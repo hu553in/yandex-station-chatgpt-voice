@@ -111,6 +111,9 @@ func TestPlaybackBoundsAndRevocation(t *testing.T) {
 			t.Fatal("late server state reopened playback")
 		}
 	}
+	if got := a.media.playbackFrames.Load(); got != 480 {
+		t.Fatalf("playback counted %d PCM frames, want only the 480 frames copied before revocation", got)
+	}
 }
 
 func TestPlaybackSetupCancellationIsNotANativeFault(t *testing.T) {
@@ -370,6 +373,17 @@ func TestProductionAudioOverLocalPion(t *testing.T) {
 		t.Fatal(err)
 	}
 	workers.Wait()
+	for _, stats := range []*mediaCounters{&audioA.media, &audioB.media} {
+		writes, encoded := stats.micWrites.Load(), stats.micEncoded.Load()
+		if writes == 0 || writes > encoded {
+			t.Fatalf("unexpected microphone counts: %d writes after %d encodes", writes, encoded)
+		}
+		received, decoded := stats.remoteRTP.Load(), stats.remoteDecoded.Load()
+		if decoded == 0 || decoded > received || stats.playbackFrames.Load() == 0 {
+			t.Fatalf("unexpected playback counts: %d RTP packets, %d decodes, %d PCM frames",
+				received, decoded, stats.playbackFrames.Load())
+		}
+	}
 	t.Logf(
 		"16k mono Opus to 48k stereo playback through local SRTP, A %d tone frames, B %d tone frames; padding and irreversible native priority passed",
 		goodA,

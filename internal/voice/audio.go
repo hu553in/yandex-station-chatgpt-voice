@@ -65,6 +65,14 @@ type playbackBlock struct {
 	pcm   [samplesPerFrame * 2]int16
 }
 
+type mediaCounters struct {
+	micEncoded     atomic.Uint64
+	micWrites      atomic.Uint64
+	remoteRTP      atomic.Uint64
+	remoteDecoded  atomic.Uint64
+	playbackFrames atomic.Uint64
+}
+
 type audio struct {
 	epoch         *stationEpoch
 	mu            sync.Mutex
@@ -72,6 +80,7 @@ type audio struct {
 	nativeContext *malgo.AllocatedContext
 	playback      chan playbackBlock
 	playbackDrops atomic.Uint64
+	media         mediaCounters
 	queueMu       sync.Mutex
 	finishing     atomic.Bool
 	drained       chan struct{}
@@ -178,6 +187,7 @@ func (a *audio) callback(output, _ []byte, frames uint32) {
 		a.ackDrain()
 		return
 	}
+	var copied uint32
 	for i := range min(int(frames), len(output)/stereoFrameBytes) {
 		if !a.epoch.allowed() {
 			clear(output)
@@ -202,10 +212,14 @@ func (a *audio) callback(output, _ []byte, frames uint32) {
 		binary.LittleEndian.PutUint16(output[i*4:], uint16(left))
 		binary.LittleEndian.PutUint16(output[i*4+2:], uint16(right))
 		a.currentAt++
+		copied++
 	}
 	if !a.epoch.allowed() {
 		clear(output)
 		return
+	}
+	if copied != 0 {
+		a.media.playbackFrames.Add(uint64(copied))
 	}
 }
 
@@ -217,6 +231,10 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 	}
 	if encoder.SetBitrate(captureBitrate) != nil {
 		return fmt.Errorf("%w: cannot configure Opus encoder", errStationAudio)
+	}
+	// Default Opus complexity exceeded the 20 ms frame budget on a Mini 2 (issue #13).
+	if encoder.SetComplexity(0) != nil {
+		return fmt.Errorf("%w: cannot set Opus encoder complexity", errStationAudio)
 	}
 	var packet [4000]byte
 	var expected uint64
@@ -244,6 +262,7 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 		if encodeErr != nil {
 			return fmt.Errorf("%w: Opus capture encoding failed", errStationAudio)
 		}
+		a.media.micEncoded.Add(1)
 		if !a.epoch.allowed() || ctx.Err() != nil {
 			return nil
 		}
@@ -255,6 +274,7 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 			}
 			return errors.New("audio transport send failed")
 		}
+		a.media.micWrites.Add(1)
 	}
 }
 
@@ -426,6 +446,7 @@ func (a *audio) receive(ctx context.Context, track *webrtc.TrackRemote) (result 
 			if decodeErr != nil {
 				return errors.New("invalid remote Opus packet")
 			}
+			a.media.remoteDecoded.Add(1)
 			nextTimestamp = sample.PacketTimestamp + uint32(n)
 			havePacket = true
 			a.queueDecoded(pcm[:n*2])
@@ -471,6 +492,7 @@ func (a *audio) receive(ctx context.Context, track *webrtc.TrackRemote) (result 
 			}
 			return errors.New("remote audio stream ended")
 		}
+		a.media.remoteRTP.Add(1)
 		if haveReleased && int16(packet.SequenceNumber-lastReleased) <= 0 {
 			continue
 		}
