@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -27,6 +28,10 @@ import (
 )
 
 const playbackQueueFrames = 12
+
+// The original Mini can receive bursts while playback catches up. At 20 ms per
+// block, its larger queue still fits inside playbackDrainTimeout.
+const mini1PlaybackQueueFrames = 72
 const stereoFrameBytes = stereoChannels * pcmSampleBytes
 
 const captureSampleRate = 16000
@@ -38,6 +43,9 @@ const maxOpusSamples = 5760
 const playbackDrainTimeout = 2 * time.Second
 const cueTimeout = 2 * time.Second
 const cueVolume = 0.3
+
+const standardCuePlayer = "/usr/bin/aplay"
+const mini1CuePlayer = "/system/workdir/bin/aplay"
 
 var errCueTimeout = errors.New("voice cue playback timed out")
 
@@ -62,6 +70,7 @@ type captureFrame struct {
 type playbackBlock struct {
 	epoch uint64
 	used  int
+	done  chan struct{}
 	pcm   [samplesPerFrame * 2]int16
 }
 
@@ -79,6 +88,7 @@ type audio struct {
 	native        *malgo.Device
 	nativeContext *malgo.AllocatedContext
 	playback      chan playbackBlock
+	cuePlayer     string
 	playbackDrops atomic.Uint64
 	media         mediaCounters
 	queueMu       sync.Mutex
@@ -92,11 +102,17 @@ type audio struct {
 
 func newAudio(epoch *stationEpoch) *audio {
 	drained := make(chan struct{})
+	player := stationCuePlayer()
+	queueFrames := playbackQueueFrames
+	if player == mini1CuePlayer {
+		queueFrames = mini1PlaybackQueueFrames
+	}
 	return &audio{
-		epoch:    epoch,
-		playback: make(chan playbackBlock, playbackQueueFrames),
-		drained:  drained,
-		ackDrain: sync.OnceFunc(func() { close(drained) }),
+		epoch:     epoch,
+		playback:  make(chan playbackBlock, queueFrames),
+		cuePlayer: player,
+		drained:   drained,
+		ackDrain:  sync.OnceFunc(func() { close(drained) }),
 	}
 }
 
@@ -199,6 +215,10 @@ func (a *audio) callback(output, _ []byte, frames uint32) {
 				if block.epoch != a.epoch.number {
 					continue
 				}
+				if block.done != nil {
+					close(block.done)
+					continue
+				}
 				a.current = block
 				a.currentAt = 0
 			default:
@@ -297,13 +317,13 @@ func (a *audio) queueDecoded(pcm []int16) {
 	}
 }
 
-func cuePCM(frequency cueFrequency) []int16 {
-	const toneFrames = playbackSampleRate * 150 / 1000
+func cuePCM(frequency cueFrequency, duration time.Duration, volume float64) []int16 {
+	toneFrames := playbackSampleRate * int(duration.Milliseconds()) / 1000
 	const gapFrames = playbackSampleRate * 50 / 1000
 	const fadeFrames = playbackSampleRate * 10 / 1000
 	tone := make([]int16, toneFrames*stereoChannels)
 	for i := range toneFrames {
-		gain := cueVolume * min(1, float64(i)/fadeFrames, float64(toneFrames-1-i)/fadeFrames)
+		gain := volume * min(1, float64(i)/fadeFrames, float64(toneFrames-1-i)/fadeFrames)
 		sample := int16(gain * math.Sin(2*math.Pi*float64(frequency)*float64(i)/playbackSampleRate) * math.MaxInt16)
 		tone[i*2], tone[i*2+1] = sample, sample
 	}
@@ -316,20 +336,107 @@ func cuePCM(frequency cueFrequency) []int16 {
 	return pcm
 }
 
+func stationCuePlayer() string {
+	for _, path := range [...]string{standardCuePlayer, mini1CuePlayer} {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+			return path
+		}
+	}
+	return standardCuePlayer
+}
+
+func readyMelodyPCM() []int16 {
+	const fadeIn = playbackSampleRate * 15 / 1000
+	const fadeOut = playbackSampleRate * 75 / 1000
+	pcm := make([]int16, playbackSampleRate*680/1000*stereoChannels)
+	for _, note := range []struct {
+		frequency float64
+		startMS   int
+		lengthMS  int
+	}{
+		{523.25, 60, 140},
+		{783.99, 245, 215},
+	} {
+		start := playbackSampleRate * note.startMS / 1000
+		frames := playbackSampleRate * note.lengthMS / 1000
+		for i := range frames {
+			envelope := min(1, float64(i)/fadeIn, float64(frames-1-i)/fadeOut)
+			phase := 2 * math.Pi * note.frequency * float64(i) / playbackSampleRate
+			sample := int16(0.58 * envelope * (0.90*math.Sin(phase) + 0.10*math.Sin(2*phase)) * math.MaxInt16)
+			offset := (start + i) * stereoChannels
+			pcm[offset], pcm[offset+1] = sample, sample
+		}
+	}
+	return pcm
+}
+
+func (a *audio) playReadyCue(ctx context.Context) (bool, error) {
+	if a.cuePlayer != mini1CuePlayer {
+		return playCue(ctx, readyCueFrequency)
+	}
+
+	// The Mini's cue uses the open call stream to avoid opening a second
+	// ALSA client. Trailing silence gives the hardware time to drain.
+	ctx, cancel := context.WithTimeoutCause(ctx, cueTimeout, errCueTimeout)
+	defer cancel()
+	if cause := context.Cause(ctx); cause != nil {
+		return false, cause
+	}
+	played := false
+	for pcm := readyMelodyPCM(); len(pcm) != 0; {
+		count := min(len(pcm), samplesPerFrame*stereoChannels)
+		block := playbackBlock{epoch: a.epoch.number, used: count / stereoChannels}
+		copy(block.pcm[:], pcm[:count])
+		if err := a.enqueueCueBlock(ctx, block); err != nil {
+			return played, err
+		}
+		pcm = pcm[count:]
+		played = true
+	}
+
+	done := make(chan struct{})
+	if err := a.enqueueCueBlock(ctx, playbackBlock{epoch: a.epoch.number, done: done}); err != nil {
+		return played, err
+	}
+	select {
+	case <-ctx.Done():
+	case <-done:
+	}
+	return played, context.Cause(ctx)
+}
+
+func (a *audio) enqueueCueBlock(ctx context.Context, block playbackBlock) error {
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case a.playback <- block:
+		return nil
+	}
+}
+
 func playCue(parent context.Context, frequency cueFrequency) (bool, error) {
 	ctx, cancel := context.WithTimeoutCause(parent, cueTimeout, errCueTimeout)
 	defer cancel()
 	if ctx.Err() != nil {
 		return false, context.Cause(ctx)
 	}
-	pcm := cuePCM(frequency)
-	data := make([]byte, len(pcm)*pcmSampleBytes)
+	player := stationCuePlayer()
+	duration, volume := 150*time.Millisecond, cueVolume
+	var leadBytes, tailBytes int
+	if player == mini1CuePlayer {
+		// Leave room for the firmware player to open and drain the ALSA device.
+		duration, volume = 340*time.Millisecond, 0.44
+		leadBytes = playbackSampleRate / 5 * stereoFrameBytes
+		tailBytes = playbackSampleRate / 3 * stereoFrameBytes
+	}
+	pcm := cuePCM(frequency, duration, volume)
+	data := make([]byte, leadBytes+len(pcm)*pcmSampleBytes+tailBytes)
 	for i, sample := range pcm {
-		binary.LittleEndian.PutUint16(data[i*2:], uint16(sample))
+		binary.LittleEndian.PutUint16(data[leadBytes+i*pcmSampleBytes:], uint16(sample))
 	}
 	cmd := exec.CommandContext(
 		ctx,
-		"/usr/bin/aplay",
+		player,
 		"-q",
 		"-D",
 		"default",

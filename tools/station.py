@@ -41,7 +41,11 @@ log=/tmp/yandex-station-chatgpt-voice.log
 hook=/etc/init.d/S99zchatgptvoice
 system_lock=/data/local/tmp/station-root.lock
 die() { echo "$*" >&2; exit 1; }
-[ "$(id -u)" = 0 ] || die 'Root ADB is required; enable it explicitly.'
+[ "$(id -u)" = 0 ] || die 'Root access is required on the selected Station.'
+ca_bundle="$app/ca-certificates.crt"
+if [ ! -L "$app" ] && [ -f "$ca_bundle" ] && [ ! -L "$ca_bundle" ] && [ -r "$ca_bundle" ]; then
+    export SSL_CERT_FILE="$ca_bundle"
+fi
 private_dir() {
     [ ! -L "$app" ] || die 'App directory must not be a symlink.'
     mkdir -p "$app"
@@ -336,13 +340,13 @@ def adb_run(args, *command, quiet=False):
     except subprocess.TimeoutExpired:
         args.uncertain = True
         raise RuntimeError(
-            "ADB timed out; remote state is unknown. Inspect before retrying."
+            "Station transport timed out; remote state is unknown. Inspect before retrying."
         ) from None
     if result.returncode:
         args.uncertain = True
         detail = "" if quiet else result.stderr.decode(errors="replace").strip()
         raise RuntimeError(
-            "ADB command failed; remote state may be unknown." + ("\n" + detail if detail else "")
+            "Station transport failed; remote state may be unknown." + ("\n" + detail if detail else "")
         )
     return result.stdout
 
@@ -357,7 +361,7 @@ def _adb_shell_inline(args, script, quiet=False):
     if frame is None or output.count(marker.encode()) != 1:
         args.uncertain = True
         raise RuntimeError(
-            "ADB shell completion frame is missing or malformed; remote state "
+            "Station shell completion frame is missing or malformed; remote state "
             "is unknown. Inspect before retrying."
         )
     content = output[: frame.start()].replace(b"\r\n", b"\n")
@@ -384,7 +388,7 @@ def adb_shell(args, script, quiet=False):
         if re.fullmatch(rb"/tmp/voice-script-[A-Za-z0-9]+\n", output) is None:
             args.uncertain = True
             raise RuntimeError(
-                "ADB returned an invalid temporary script path; remote state is "
+                "Station returned an invalid temporary script path; remote state is "
                 "unknown. Inspect before retrying."
             )
         remote = output.decode().strip()
@@ -589,7 +593,7 @@ def status(args):
         args,
         COMMON
         + f"""
-echo 'Root ADB verified.'
+echo 'Root access verified.'
 if [ -e "$app" ]; then
     [ -d "$app" ] && [ ! -L "$app" ] || die 'App directory is not a real directory.'
     ls -ld "$app"
@@ -610,7 +614,14 @@ else
     echo 'Client not installed.'
 fi
 if [ -d "$lock" ]; then echo 'Mutation lock present; inspect before retrying a failed operation.'; fi
-for path in /lib/ld-linux-armhf.so.3 /usr/bin/aplay /dev/snd \
+if [ -f /usr/bin/aplay ] && [ -x /usr/bin/aplay ]; then
+    echo 'Runtime present /usr/bin/aplay'
+elif [ -f /system/workdir/bin/aplay ] && [ -x /system/workdir/bin/aplay ]; then
+    echo 'Runtime present /system/workdir/bin/aplay'
+else
+    echo 'Runtime missing an executable aplay in either firmware location'
+fi
+for path in /lib/ld-linux-armhf.so.3 /dev/snd \
     /system/vendor/quasar/libs/libiconv.so /system/vendor/quasar/libs/libtflite.so \
     /system/vendor/quasar/libs/libyandex_evil.so /system/vendor/quasar/spotter_models/activation/yandex; do
     if [ -r "$path" ]; then echo "Runtime present $path"; else echo "Runtime missing $path"; fi
@@ -666,8 +677,8 @@ def main():  # noqa: PLR0912, PLR0915
     if args.action == "connect":
         output = adb_run(args, "connect", args.serial).decode(errors="replace").strip()
         if output not in (f"connected to {args.serial}", f"already connected to {args.serial}"):
-            raise RuntimeError("ADB did not confirm connection to the selected Station.")
-        print(output)
+            raise RuntimeError("Could not confirm connection to the selected Station.")
+        print(f"Connected to Station at {args.ip}.")
         return
     if args.action == "status":
         status(args)
@@ -690,6 +701,8 @@ def main():  # noqa: PLR0912, PLR0915
             "--backend-model=" + os.environ.get("BACKEND_MODEL", ""),
             "--backend-thinking-effort=" + os.environ.get("BACKEND_THINKING_EFFORT", ""),
         ]
+        if os.environ.get("MINI1_SESSION_LIGHT") == "1":
+            options.append("--mini1-session-light")
         try:
             for option in options:
                 option.encode("utf-8")

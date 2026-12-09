@@ -27,6 +27,7 @@ type sessionSettings struct {
 	Voice                 string
 	BackendModel          string
 	BackendThinkingEffort string
+	Mini1SessionLight     bool
 }
 
 func encodeSession(now time.Time, settings sessionSettings) ([]byte, error) {

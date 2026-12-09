@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hraban/opus"
@@ -83,10 +84,14 @@ func TestPlaybackBoundsAndRevocation(t *testing.T) {
 	for i := range pcm {
 		pcm[i] = 1000
 	}
-	for range 14 {
+	if mini1PlaybackQueueFrames*frameDuration >= playbackDrainTimeout {
+		t.Fatal("Mini playback queue exceeds the drain timeout")
+	}
+	capacity := cap(a.playback)
+	for range capacity + 2 {
 		a.queueDecoded(pcm)
 	}
-	if len(a.playback) != 12 || a.playbackDrops.Load() != 2 {
+	if len(a.playback) != capacity || a.playbackDrops.Load() != 2 {
 		t.Fatal("playback queue is not bounded")
 	}
 	output := make([]byte, 480*4)
@@ -140,7 +145,7 @@ func TestCuePCMHasDistinctFadedTones(t *testing.T) {
 		{"failure", failureCueFrequency, 660, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pcm := cuePCM(tc.cue)
+			pcm := cuePCM(tc.cue, 150*time.Millisecond, cueVolume)
 			data := make([]byte, len(pcm)*2)
 			if len(data) != tc.pulses*toneBytes+(tc.pulses-1)*gapBytes {
 				t.Fatal("cue does not have the expected duration at 48 kHz stereo")
@@ -174,6 +179,47 @@ func TestCuePCMHasDistinctFadedTones(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMiniReadyMelodyWaitsForPlayback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newStationEpoch(t.Context(), 1)
+		defer e.revoke(context.Canceled)
+		a := e.output
+		a.cuePlayer = mini1CuePlayer
+		a.playback = make(chan playbackBlock, mini1PlaybackQueueFrames)
+		done := make(chan error, 1)
+		go func() {
+			_, err := a.playReadyCue(t.Context())
+			done <- err
+		}()
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Fatal("cue returned before playback")
+		default:
+		}
+
+		// 680 ms of stereo PCM, then one frame to consume the drain marker.
+		const melodyFrames = 32640
+		pcm := make([]byte, (melodyFrames+1)*stereoFrameBytes)
+		a.callback(pcm, nil, melodyFrames+1)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		slice := func(fromMS, toMS int) []byte {
+			const bytesPerMS = playbackSampleRate * stereoFrameBytes / 1000
+			return pcm[fromMS*bytesPerMS : toMS*bytesPerMS]
+		}
+		if !allZero(slice(0, 60)) || !allZero(slice(200, 245)) || !allZero(slice(460, 680)) {
+			t.Fatal("the two notes must have quiet lead, transition and drain intervals")
+		}
+		first, second := slice(60, 200), slice(245, 460)
+		if tonePower(first, 523.25) <= tonePower(first, 783.99) ||
+			tonePower(second, 783.99) <= tonePower(second, 523.25) {
+			t.Fatal("expected an ascending two-note cue")
+		}
+	})
 }
 
 func TestCanceledCueDoesNotStartPlayback(t *testing.T) {
