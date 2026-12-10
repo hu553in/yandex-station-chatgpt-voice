@@ -122,6 +122,7 @@ func privateDir(dir string) error {
 	if !ownedByClient(info) {
 		return errors.New("credential directory has another owner")
 	}
+	//nolint:gosec // Private directories require owner execute permission (0700) to traverse.
 	if os.Chmod(dir, privateDirectoryMode) != nil {
 		return errors.New("cannot protect credential directory")
 	}
