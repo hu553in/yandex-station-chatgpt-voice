@@ -8,21 +8,25 @@ UV ?= uv
 PYTHON ?= python3
 ADB ?= adb
 STATION_IP ?=
+STATION_SSH ?=
 CHROME ?=
 JOBS ?= 2
+ARM_GLIBC ?= 2.30
 
 -include config.mk
-export GO UV PYTHON JOBS MAKE
+export GO UV PYTHON JOBS MAKE ARM_GLIBC STATION_SSH
 
 ACTIONLINT := bunx --minimum-release-age 259200 github-actionlint
 SHELLCHECK := bunx --minimum-release-age 259200 shellcheck
 SHFMT ?= shfmt
+SH_FILES := tools/build-arm.sh tools/station-ssh.sh
 C_FILES := $(wildcard internal/voice/*.c internal/voice/*.h internal/voice/testdata/*.c)
 GO_HOST := CGO_ENABLED=1 GOOS="$$($(GO) env GOHOSTOS)" GOARCH="$$($(GO) env GOHOSTARCH)"
 
 start restart: export VOICE := $(VOICE)
 start restart: export BACKEND_MODEL := $(BACKEND_MODEL)
 start restart: export BACKEND_THINKING_EFFORT := $(BACKEND_THINKING_EFFORT)
+start restart: export MINI1_SESSION_LIGHT := $(MINI1_SESSION_LIGHT)
 login: export CHROME := $(CHROME)
 
 .PHONY: help
@@ -68,8 +72,8 @@ lint:
 	$(UV) run --locked ruff check
 	$(UV) run --locked ruff format --check
 	$(UV) run --locked clang-format --dry-run --Werror $(C_FILES)
-	$(SHFMT) -ln posix -i 2 -ci -sr -d tools/build-arm.sh
-	$(SHELLCHECK) -s sh tools/build-arm.sh
+	$(SHFMT) -ln posix -i 2 -ci -sr -d $(SH_FILES)
+	$(SHELLCHECK) -s sh $(SH_FILES)
 
 .PHONY: lint-fix
 lint-fix:
@@ -78,7 +82,7 @@ lint-fix:
 	$(UV) run --locked ruff check --fix
 	$(UV) run --locked ruff format
 	$(UV) run --locked clang-format -i $(C_FILES)
-	$(SHFMT) -ln posix -i 2 -ci -sr -w tools/build-arm.sh
+	$(SHFMT) -ln posix -i 2 -ci -sr -w $(SH_FILES)
 
 .PHONY: check-hooks
 check-hooks:

@@ -167,6 +167,42 @@ class BootScriptTest(unittest.TestCase):
             self.assertFalse(lock.exists())
 
 
+class ClientTrustStoreTest(unittest.TestCase):
+    def test_optional_private_bundle_preserves_the_default_and_ignores_symlinks(self):
+        with tempfile.TemporaryDirectory() as name:
+            app = Path(name) / "app"
+            app.mkdir(mode=0o700)
+            bundle = app / "ca-certificates.crt"
+            script = station.COMMON.replace(
+                f"app={station.APP}", f"app={shlex.quote(str(app))}"
+            ).replace('[ "$(id -u)" = 0 ]', f'[ "$(id -u)" = {os.getuid()} ]')
+            script += '\nprintf "%s\\n" "${SSL_CERT_FILE:-system-default}"\n'
+            for selection, expected in (
+                ("missing", "system-default"),
+                ("symlink", "system-default"),
+                ("regular", str(bundle)),
+            ):
+                with self.subTest(selection=selection):
+                    if selection == "symlink":
+                        target = app / "target"
+                        target.touch()
+                        bundle.symlink_to(target)
+                    elif selection == "regular":
+                        bundle.unlink()
+                        bundle.touch()
+                    env = os.environ.copy()
+                    env.pop("SSL_CERT_FILE", None)
+                    result = subprocess.run(  # nosec B603 # local test fixture or fixed tool argv
+                        ["/bin/sh", "-c", script],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        timeout=5,
+                        check=True,
+                    )
+                    self.assertEqual(result.stdout.strip(), expected)
+
+
 class RuntimeDirectoryTest(unittest.TestCase):
     def test_process_requires_private_owned_directory_without_stat(self):
         with tempfile.TemporaryDirectory(prefix="station-runtime-test-") as directory:
@@ -378,6 +414,13 @@ class LaunchSettingsTest(FakeStationTest):
                 self.assertIn("Client stopped.", result.stdout)
                 self.assertNotIn("unsupported command", result.stdout + result.stderr)
         self.assertEqual(self.launches(), [])
+
+    def test_launcher_passes_mini_session_light_only_when_enabled(self):
+        for setting, enabled in (("0", False), ("1", True)):
+            with self.subTest(setting=setting):
+                self.configure(source=f"MINI1_SESSION_LIGHT = {setting}\n")
+                self.run_make("restart")
+                self.assertEqual("--mini1-session-light" in self.launches()[-1], enabled)
 
     def test_launcher_preserves_argv_and_detaches_session(self):
         marker = self.root / "MUST_NOT_RUN"
