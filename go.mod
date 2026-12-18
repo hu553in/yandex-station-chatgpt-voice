@@ -1,6 +1,6 @@
 module yandex-station-chatgpt-voice
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/gen2brain/malgo v0.11.28
