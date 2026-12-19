@@ -10,9 +10,10 @@ ADB ?= adb
 STATION_IP ?=
 CHROME ?=
 JOBS ?= 2
+MIDI_LED ?= 0
 
 -include config.mk
-export GO UV PYTHON JOBS MAKE
+export GO UV PYTHON JOBS MAKE MIDI_LED
 
 ACTIONLINT := bunx --minimum-release-age 259200 github-actionlint
 SHELLCHECK := bunx --minimum-release-age 259200 shellcheck

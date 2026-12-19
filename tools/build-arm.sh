@@ -12,6 +12,7 @@ GO=${GO:-go}
 UV=${UV:-uv}
 PYTHON=${PYTHON:-python3}
 JOBS=${JOBS:-2}
+MIDI_LED=${MIDI_LED:-0}
 MAKE=${MAKE:-make}
 case "${1:-}" in build) ;; *)
   echo 'Usage: sh tools/build-arm.sh build' >&2
@@ -27,6 +28,14 @@ esac
   echo 'JOBS must be from 1 to 32.' >&2
   exit 2
 }
+case "$MIDI_LED" in
+  0) build_tags=nolibopusfile ;;
+  1) build_tags=nolibopusfile,midi_led ;;
+  *)
+    echo 'MIDI_LED must be 0 or 1.' >&2
+    exit 2
+    ;;
+esac
 for tool in "$GO" "$UV" "$PYTHON" "$MAKE" pkg-config curl tar; do
   command -v "$tool" > /dev/null || {
     echo "Required command missing: $tool" >&2
@@ -96,7 +105,7 @@ mkdir -p build
 output=$(mktemp "$PWD/build/.yandex-station-chatgpt-voice.XXXXXX")
 CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=7 CC="$PWD/.cache/arm-cc" \
   CGO_CFLAGS="$(pkg-config --cflags opus)" CGO_LDFLAGS="$(pkg-config --static --libs opus)" \
-  "$GO" build -mod=readonly -tags=nolibopusfile -trimpath -buildvcs=false \
+  "$GO" build -mod=readonly -tags="$build_tags" -trimpath -buildvcs=false \
   -ldflags='-s -w' -o "$output" ./cmd/yandex-station-chatgpt-voice
 mv -f "$output" build/yandex-station-chatgpt-voice
 output=
