@@ -236,6 +236,7 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 	if encoder.SetComplexity(0) != nil {
 		return fmt.Errorf("%w: cannot set Opus encoder complexity", errStationAudio)
 	}
+	compressor := stationMicCompressor()
 	var packet [4000]byte
 	var expected uint64
 	haveFrame := false
@@ -258,6 +259,7 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 		}
 		expected = frame.sequence + 1
 		haveFrame = true
+		compressor.process(frame.pcm[:])
 		n, encodeErr := encoder.Encode(frame.pcm[:], packet[:])
 		if encodeErr != nil {
 			return fmt.Errorf("%w: Opus capture encoding failed", errStationAudio)
