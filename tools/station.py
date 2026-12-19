@@ -353,6 +353,8 @@ def _adb_shell_inline(args, script, quiet=False):
         f"sh -c {shlex.quote(script)}; voice_status=$?; printf '\\n{marker}%s\\n' \"$voice_status\""
     )
     output = adb_run(args, "shell", command, quiet=quiet)
+    # A legacy Station PTY can add a second CR when ADB runs on Windows.
+    output = output.replace(b"\r\r\n", b"\r\n")
     frame = re.search(rb"\r?\n" + marker.encode() + rb"([0-9]+)\r?\n\Z", output)
     if frame is None or output.count(marker.encode()) != 1:
         args.uncertain = True
