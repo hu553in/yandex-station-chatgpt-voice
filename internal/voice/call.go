@@ -412,6 +412,12 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if !e.allowed() {
 		return context.Cause(e.ctx)
 	}
+	if settings.Mini1SessionLight && e.output.cuePlayer == mini1CuePlayer {
+		lightCtx, stopLight := context.WithCancel(e.ctx)
+		var light sync.WaitGroup
+		light.Go(func() { showSessionLight(lightCtx, e.report) })
+		defer func() { stopLight(); light.Wait() }()
+	}
 	client := callClient()
 	defer client.CloseIdleConnections()
 	renewCtx, stopRenew := context.WithTimeoutCause(e.ctx, renewTimeout, errRenewTimeout)
@@ -529,7 +535,7 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 		return complete(cause)
 	}
 	setupStage = "ready-cue"
-	e.readyPlayerStarted, err = playCue(setupCtx, readyCueFrequency)
+	e.readyPlayerStarted, err = e.output.playReadyCue(setupCtx)
 	if err != nil {
 		return complete(err)
 	}

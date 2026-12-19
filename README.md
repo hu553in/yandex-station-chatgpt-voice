@@ -7,8 +7,9 @@ Station and connects directly to ChatGPT. Once it is running, the computer can d
 
 - **Wake words.** Say "Яндекс" for ChatGPT. "Алиса" still starts the original assistant.
 - **Account.** Uses your ChatGPT account's Voice access and limits. No OpenAI API key is needed.
-- **Hardware.** Tested only on Station Mini 2 (`YNDX-00020`) with firmware
-  `0.369.1.46.4778262943.20261013.299`. The client needs root ADB and the original Alice services.
+- **Hardware.** Station Mini 2 (`YNDX-00020`) was tested with firmware
+  `0.369.1.46.4778262943.20261013.299`. Station Mini (`YNDX-0004`) has a separate
+  [build and setup note](#station-mini-yndx-0004). Both require the original Alice services.
 
 **Need root ADB?** See [Yandex Station root](https://github.com/hu553in/yandex-station-root) for the
 tested Mini 2 setup. For another model or firmware, start with the
@@ -19,6 +20,83 @@ tested Mini 2 setup. For another model or firmware, start with the
 [First conversation](#5-check-a-conversation) · [Manage](#manage-the-client) ·
 [Settings](#change-the-voice-or-model) · [Troubleshooting](#troubleshooting)
 
+## Station Mini (YNDX-0004)
+
+Use an already rooted YNDX-0004 with the original Alice services. Check the model on the physical
+label. Keep `ARM_GLIBC = 2.23` in this project's `config.mk` for all builds and reinstalls. If
+building before creating `config.mk`, run `make build ARM_GLIBC=2.23` for the first build.
+
+Follow the main steps below. Before `make connect`, choose the transport that already works on
+your Mini. Use the default ADB setup if the Station already has root ADB at port 5555. If you have
+root SSH instead, set up a host alias with the Station's actual address, SSH user and port in
+`~/.ssh/config`. For example:
+
+```sshconfig
+Host living-room-mini
+    HostName 192.0.2.1
+    User root
+    Port 2222
+```
+
+Replace the example address and port with your own. Connect once with `ssh living-room-mini`,
+verify the Station's host key, and confirm `id -u` returns `0`. Set the following in `config.mk`:
+
+```make
+STATION_IP = 192.0.2.1
+ARM_GLIBC = 2.23
+ADB = ./tools/station-ssh.sh
+STATION_SSH = living-room-mini
+BACKEND_THINKING_EFFORT = disabled
+# Optional yellow ring during a ChatGPT session:
+MINI1_SESSION_LIGHT = 1
+```
+
+The SSH installer uses the configured port and key for that alias and pins the destination address
+to `STATION_IP`. It requires key-based SSH that works without an interactive prompt. Verify the
+selected device with `make connect status` before installing. This path does not require opening
+network ADB. The original Mini can provide `aplay` at `/system/workdir/bin/aplay`.
+
+The example omits the optional thinking-effort field from the ChatGPT request. Use
+`make install`, then `make login` and `make start`. If login or Voice reports a certificate
+verification error, copy an up-to-date public PEM CA bundle from a trusted source after installing
+the client, then retry. For example, on Ubuntu with the SSH alias above:
+
+```sh
+ssh -T -S none -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no \
+  -o ForwardX11=no -o ClearAllForwardings=yes -o RemoteCommand=none \
+  -o HostName=192.0.2.1 living-room-mini '
+    set -eu
+    umask 077
+    app=/data/yandex-station-chatgpt-voice
+    test -d "$app" && test ! -L "$app" || exit 1
+    bundle="$app/ca-certificates.crt"
+    test ! -L "$bundle"
+    test ! -e "$bundle" || test -f "$bundle"
+    tmp=$(mktemp "$app/.ca-XXXXXX")
+    trap "rm -f -- \"$tmp\"" EXIT
+    cat > "$tmp"
+    test -s "$tmp"
+    mv -f "$tmp" "$bundle"
+' < /etc/ssl/certs/ca-certificates.crt
+```
+
+For root ADB, use the same selected ADB device:
+
+```sh
+adb -s 192.0.2.1:5555 push /etc/ssl/certs/ca-certificates.crt \
+  /data/yandex-station-chatgpt-voice/ca-certificates.crt
+```
+
+Replace the example address and use a CA bundle from your own computer or operating system. TLS and hostname verification remain enabled. Restart the client if it was
+already running. Remove the app's bundle to go back to the firmware trust store.
+
+Say **"Яндекс"**, wait for the two-note melody, and ask a question. If enabled, the ring stays
+yellow during the conversation and the client clears it afterward. The hardware mute indicator
+takes precedence over the yellow ring. Run `make restart` after changing the ring setting.
+
+After rebooting the Mini, run `make connect start` from the computer. Boot-layout verification for
+`make enable-autostart` remains limited to the tested Mini 2 layout.
+
 ## 1. Check the Station and ChatGPT
 
 Complete these checks before building anything:
@@ -27,8 +105,9 @@ Complete these checks before building anything:
    Start a voice conversation and check that it hears you and answers aloud. Stop that conversation.
    If Voice does not work there, resolve that first. See
    [OpenAI's Voice guide](https://help.openai.com/en/articles/20001274-chatgpt-voice).
-2. Confirm that your Station has **root ADB on port 5555** and that the original Alice services
-   still work. The status check in step 3 verifies ADB access and checks for required runtime files.
+2. Confirm that the Station has root access and the original Alice services still work. The
+   standard setup uses **root ADB on port 5555**. The [Mini setup above](#station-mini-yndx-0004)
+   also supports root SSH. The status check in step 3 verifies access and the runtime files.
 3. In the Station's settings in the **Дом с Алисой** phone app, select **Алиса** as its wake word.
    This leaves **Яндекс** available to start ChatGPT.
 4. Check the network. The computer must reach the Station on the home network, and the **Station
@@ -100,8 +179,10 @@ mkdir -p ~/Projects
 cd ~/Projects
 git clone https://github.com/hu553in/yandex-station-chatgpt-voice.git
 cd yandex-station-chatgpt-voice
-make build
 ```
+
+On Mini 2, run `make build`. On YNDX-0004, run `make build ARM_GLIBC=2.23`, or save that
+setting to `config.mk` before running `make build`.
 
 `build` downloads Go modules, the pinned Zig compiler and Opus, then builds the ARM audio library.
 It prints compiler feature probes. Judge completion by the build checkpoint below. A host Opus
@@ -119,7 +200,7 @@ cd ~/Projects/yandex-station-chatgpt-voice
 ## 3. Connect and install
 
 Find the Station's **current IPv4 address** in the router's connected-device list. Use its
-home-network address, for example `192.168.1.50`. A DHCP reservation can keep it from changing.
+home-network address, for example `192.0.2.1`. A DHCP reservation can keep it from changing.
 
 Each project has its own `config.mk`. Create the file in this Voice project once:
 
@@ -131,11 +212,12 @@ nano config.mk
 Replace the empty `STATION_IP` line with the Station's actual address:
 
 ```make
-STATION_IP = 192.168.1.50
+STATION_IP = 192.0.2.1
 ```
 
 In nano, press **Ctrl+O**, **Enter**, then **Ctrl+X** to save and exit. `config.mk` is ignored by
-Git. Keep the file when returning to this guide.
+Git. Keep the file when returning to this guide. For YNDX-0004, add the
+[Mini settings above](#station-mini-yndx-0004) before installing.
 
 Connect and inspect the Station before uploading anything:
 
@@ -144,9 +226,9 @@ make connect
 make status
 ```
 
-**Checkpoint:** `Root ADB verified.` appears. Before the first installation, `Client not installed.`
-is normal. If `Runtime missing` appears, stop and read [troubleshooting](#troubleshooting). If ADB
-cannot connect, fix root access or the address before continuing.
+**Checkpoint:** `Root access verified.` appears. Before the first installation, `Client not
+installed.` is normal. If `Runtime missing` appears, stop and read [troubleshooting](#troubleshooting).
+If the connection fails, verify root access, the transport and the address before continuing.
 
 Install the client:
 
@@ -187,7 +269,7 @@ temporary profile. It uploads the cookies to the Station. The Station then asks 
 access token over its own network, and saves the cookies and token at
 `/data/yandex-station-chatgpt-voice/session.json` with private file permissions. **Treat the saved
 session like a password.** Keep it out of screenshots, logs, Git, and messages to other people.
-**Network ADB has no key authentication on the tested firmware. Anyone who can reach port 5555 on
+**When using unauthenticated network ADB on the tested Mini 2 firmware, anyone who can reach port 5555 on
 the LAN can read the saved session. Keep that port inside a trusted LAN.**
 
 <details>
@@ -224,7 +306,7 @@ ChatGPT access.
 
 ## 5. Check a conversation
 
-1. Say **"Яндекс"** on its own. Wait for the short high tone.
+1. Say **"Яндекс"** on its own. Wait for the short tone or the Mini's two-note melody.
 2. After the tone, say **"Сосчитай от одного до десяти"**. Check that the whole answer is audible.
 3. Say **"Заверши разговор"**. A low tone marks normal completion. The client passes queued audio to
    the speaker first. The last fraction of a second can still be cut by the audio device or by
@@ -232,7 +314,7 @@ ChatGPT access.
 4. Say **"Алиса, сколько будет два плюс два?"**. Check that the original assistant still answers.
 
 **Ready:** both assistants work. You can close the terminal and disconnect the computer. Audio
-before the high tone is discarded, so wait for the tone before asking your question.
+before the ready cue is discarded, so wait for the tone before asking your question.
 
 **After a Station reboot, start the client again from the computer:**
 
@@ -414,7 +496,13 @@ they can contain conversation diagnostics. Keep your session file, sign-in cooki
 private.
 
 <details>
-<summary>ADB cannot connect, or ADB command failed</summary>
+<summary>The Station connection failed</summary>
+
+For SSH, verify the host key and confirm that the configured alias can log in as root without
+a prompt. Check that `STATION_IP` is the address of that same device. Keep host-key verification
+enabled.
+
+For ADB, use the checks below.
 
 Check the Station's current IP in the router and update `STATION_IP` if needed. Confirm root ADB is
 enabled, the computer is on the same LAN, and the VPN permits local access. Run `make connect`. For
@@ -497,7 +585,7 @@ fresh wake word. The client does not automatically retry renewal or signaling.
 <summary>Runtime missing, or an operation leaves a mutation lock</summary>
 
 For missing runtime files, stop. The client needs the firmware's audio services, libraries, and
-Yandex wake-word model. Other firmware layouts are not supported by the current code.
+Yandex wake-word model. A different firmware layout may need further changes.
 
 For a mutation lock, confirm no install, sign-in, start, or stop is running. Inspect filenames and
 permissions without printing the saved session:
@@ -615,9 +703,10 @@ After `make install-deps`, enable the project checks and Conventional Commit hoo
 bunx lefthook install
 ```
 
-`make build` targets Linux ARMv7 with the hard-float ABI. Its compiler wrappers and static ARM Opus
-library live under `.cache/`. `make clean` removes `build/` and keeps that cache, local settings and
-the Station's saved session. Running `make` without a target lists commands and does not touch a
+`make build` targets Linux ARMv7 with the hard-float ABI and defaults to glibc 2.30.
+`ARM_GLIBC=2.23` selects the original Mini ABI. Compiler wrappers and static ARM Opus live
+under `.cache/`. `make clean` removes `build/` and keeps that cache, local settings and the
+Station's saved session. Running `make` without a target lists commands and does not touch a
 Station.
 
 ## Credits

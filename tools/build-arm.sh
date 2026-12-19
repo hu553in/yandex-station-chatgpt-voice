@@ -13,6 +13,12 @@ UV=${UV:-uv}
 PYTHON=${PYTHON:-python3}
 JOBS=${JOBS:-2}
 MAKE=${MAKE:-make}
+ARM_GLIBC=${ARM_GLIBC:-2.30}
+case "$ARM_GLIBC" in
+  2.23 | 2.30) ;;
+  *) echo 'ARM_GLIBC must be 2.23 (Mini) or 2.30 (default).' >&2; exit 2 ;;
+esac
+target="arm-linux-gnueabihf.$ARM_GLIBC"
 case "${1:-}" in build) ;; *)
   echo 'Usage: sh tools/build-arm.sh build' >&2
   exit 2
@@ -51,7 +57,7 @@ trap 'exit 143' TERM
 
 for compiler in cc ar ranlib; do
   wrapper="$PWD/.cache/arm-$compiler"
-  case "$compiler" in cc) flags=' -target arm-linux-gnueabihf.2.30 -mcpu=cortex_a7' ;; *) flags= ;; esac
+  case "$compiler" in cc) flags=" -target $target -mcpu=cortex_a7" ;; *) flags= ;; esac
   # Keep UV and positional arguments literal for the generated wrapper.
   # shellcheck disable=SC2016
   printf '#!/bin/sh\nexec "${UV:-uv}" tool run --exclude-newer %s --from ziglang==%s python-zig %s%s "$@"\n' "$ZIG_EXCLUDE_NEWER" "$ZIG_VERSION" "$compiler" "$flags" > "$wrapper"
@@ -64,7 +70,7 @@ export UV
 }
 
 # The absolute prefix is embedded in opus.pc; a moved cache must be rebuilt.
-key="zig=$ZIG_VERSION target=arm-linux-gnueabihf.2.30 cpu=cortex_a7 opus=$OPUS_SHA256 static,no-extra,no-doc,no-intrinsics,no-rtcd,no-asm prefix=$prefix"
+key="zig=$ZIG_VERSION target=$target cpu=cortex_a7 opus=$OPUS_SHA256 static,no-extra,no-doc,no-intrinsics,no-rtcd,no-asm prefix=$prefix"
 if [ ! -f "$prefix/.build-key" ] || [ "$(cat "$prefix/.build-key")" != "$key" ] ||
   [ ! -f "$prefix/lib/libopus.a" ] || [ ! -f "$prefix/include/opus/opus.h" ] || [ ! -f "$prefix/lib/pkgconfig/opus.pc" ]; then
   if [ ! -f "$archive" ]; then

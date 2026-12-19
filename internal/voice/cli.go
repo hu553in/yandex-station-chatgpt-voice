@@ -12,7 +12,7 @@ import (
 const help = `yandex-station-chatgpt-voice: Station ChatGPT website Voice
 
 Usage:
-  yandex-station-chatgpt-voice run [--voice=NAME] [--backend-model=NAME] [--backend-thinking-effort=VALUE]
+  yandex-station-chatgpt-voice run [--voice=NAME] [--backend-model=NAME] [--backend-thinking-effort=VALUE] [--mini1-session-light]
   yandex-station-chatgpt-voice supervise --log=FILE [run options]
   yandex-station-chatgpt-voice auth import --session-json FILE
   yandex-station-chatgpt-voice auth status
@@ -110,6 +110,7 @@ func parseRunSettings(args []string) (sessionSettings, error) {
 	flags.StringVar(&settings.Voice, "voice", "", "voice name")
 	flags.StringVar(&settings.BackendModel, "backend-model", "", "backend model name")
 	flags.StringVar(&settings.BackendThinkingEffort, "backend-thinking-effort", "", "thinking effort or disabled")
+	flags.BoolVar(&settings.Mini1SessionLight, "mini1-session-light", false, "yellow session light on the original Mini")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return sessionSettings{}, flag.ErrHelp

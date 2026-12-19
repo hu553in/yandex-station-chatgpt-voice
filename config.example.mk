@@ -1,5 +1,5 @@
 # Copy this file to config.mk, then set your Station's IPv4 address.
-# Device commands require root ADB already enabled on that Station.
+# Device commands require either root ADB or an existing root SSH connection.
 STATION_IP =
 
 # Optional startup values. Missing or exactly empty uses these defaults.
@@ -20,5 +20,13 @@ STATION_IP =
 # UV = uv
 # PYTHON = python3
 # ADB = adb
+# For a Station with root SSH instead of network ADB:
+# ADB = ./tools/station-ssh.sh
+# STATION_SSH = living-room-mini
 # ARM Opus build jobs, from 1 to 32.
 # JOBS = 2
+
+# ARM glibc ABI floor. Use 2.23 for Station Mini (YNDX-0004).
+# ARM_GLIBC = 2.30
+# Enable the yellow ChatGPT session ring on Station Mini (YNDX-0004). Restart to apply.
+# MINI1_SESSION_LIGHT = 1
