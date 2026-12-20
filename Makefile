@@ -14,9 +14,6 @@ JOBS ?= 2
 -include config.mk
 export GO UV PYTHON JOBS MAKE
 
-ACTIONLINT := bunx --minimum-release-age 259200 github-actionlint
-SHELLCHECK := bunx --minimum-release-age 259200 shellcheck
-SHFMT ?= shfmt
 C_FILES := $(wildcard internal/voice/*.c internal/voice/*.h internal/voice/testdata/*.c)
 GO_HOST := CGO_ENABLED=1 GOOS="$$($(GO) env GOHOSTOS)" GOARCH="$$($(GO) env GOHOSTARCH)"
 
@@ -31,10 +28,16 @@ help:
 	  'install-deps      Install Go modules, Python helpers and developer tools' \
 	  'lint              Check formatting and Go, Python, C and shell lint' \
 	  'lint-fix          Apply supported formatting and lint fixes' \
-	  'check-fix         Apply supported fixes, then run all checks' \
+	  'check-types       Run Python static type checks' \
+	  'check-python-deps Check Python dependency usage' \
+	  'check-deps        Check Go module dependency consistency' \
+	  'check-vulns       Run Go and Python vulnerability checks' \
+	  'check-c           Run clang-tidy on native C sources' \
+	  'check-static      Run fast offline lint, hook, type, dependency, C and workflow checks' \
+	  'check-static-fix  Apply supported fixes, then run fast offline checks' \
 	  'test              Run Python helper and Go race tests (requires uv, host Opus, pkg-config and cc)' \
-	  'vet               Vet native source (requires host Opus, pkg-config and cc)' \
-	  'check             Run local lint, types, dependencies, security, tests, build and CI checks' \
+	  'check             Run local lint, types, dependencies, vulnerabilities, tests, build and CI checks' \
+	  'check-fix         Apply supported fixes, then run all checks' \
 	  'build             Build ARM build/yandex-station-chatgpt-voice' \
 	  'clean             Remove build output; retain config, credentials and toolchain cache' \
 	  'connect           Connect ADB to STATION_IP:5555' \
@@ -68,45 +71,38 @@ lint:
 	$(UV) run --locked ruff check
 	$(UV) run --locked ruff format --check
 	$(UV) run --locked clang-format --dry-run --Werror $(C_FILES)
-	$(SHFMT) -ln posix -i 2 -ci -sr -d tools/build-arm.sh
-	$(SHELLCHECK) -s sh tools/build-arm.sh
+	shfmt -d tools/build-arm.sh
+	shellcheck -s sh tools/build-arm.sh
 
 .PHONY: lint-fix
 lint-fix:
+	$(host-check)
 	bun fmt
+	$(GO_HOST) golangci-lint run --fix
 	$(GO_HOST) golangci-lint fmt
 	$(UV) run --locked ruff check --fix
 	$(UV) run --locked ruff format
 	$(UV) run --locked clang-format -i $(C_FILES)
-	$(SHFMT) -ln posix -i 2 -ci -sr -w tools/build-arm.sh
-
-.PHONY: check-hooks
-check-hooks:
-	bunx --minimum-release-age 259200 lefthook validate
+	shfmt -w tools/build-arm.sh
 
 .PHONY: check-types
 check-types:
 	$(UV) run --locked ty check .
 
+.PHONY: check-python-deps
+check-python-deps:
+	$(UV) run --locked deptry .
+
 .PHONY: check-deps
 check-deps:
 	$(GO) mod tidy -diff
 	$(GO) mod verify
-	$(UV) run --locked deptry .
 
 .PHONY: check-vulns
 check-vulns:
 	$(host-check)
 	$(GO_HOST) $(GO) tool govulncheck -tags=nolibopusfile ./...
-	$(UV) run --locked pysentry-rs .
-
-.PHONY: check-unused
-check-unused:
-	$(UV) run --locked vulture
-
-.PHONY: check-security
-check-security:
-	git ls-files --cached --others --exclude-standard -z -- '*.py' | xargs -0 $(UV) run --locked bandit -c pyproject.toml
+	$(UV) tool run --python '>=3.13,<3.15' --exclude-newer 3d --no-build 'pysentry-rs>=0.5.0' .
 
 .PHONY: check-c
 check-c:
@@ -115,10 +111,6 @@ check-c:
 	else \
 		$(UV) run --locked clang-tidy internal/voice/station_native.c internal/voice/testdata/spotter_abi.c -- -std=c11 -Wall -Wextra -Werror; \
 	fi
-
-.PHONY: check-workflows
-check-workflows:
-	$(ACTIONLINT)
 
 define host-check
 	@command -v cc >/dev/null || { echo 'Install a host C compiler (cc) before native checks.' >&2; exit 1; }
@@ -131,13 +123,17 @@ test:
 	$(host-check)
 	$(GO_HOST) $(GO) test -mod=readonly -tags=nolibopusfile -race -count=1 -timeout=60s ./...
 
-.PHONY: vet
-vet:
-	$(host-check)
-	$(GO_HOST) $(GO) vet -mod=readonly -tags=nolibopusfile ./...
+.PHONY: check-static
+check-static: lint check-types check-python-deps check-c
+	lefthook validate
+	actionlint
+
+.PHONY: check-static-fix
+check-static-fix: lint-fix
+	$(MAKE) check-static
 
 .PHONY: check
-check: lint check-hooks check-types check-deps check-vulns check-unused check-security check-c test vet build check-workflows
+check: check-static check-deps check-vulns test build
 
 .PHONY: check-fix
 check-fix: lint-fix

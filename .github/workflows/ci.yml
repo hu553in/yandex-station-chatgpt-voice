@@ -23,16 +23,23 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - uses: oven-sh/setup-bun@v2
-      # The shared Go workflow has no host Opus prerequisite for CGo tests.
-      - run: sudo apt-get update && sudo apt-get install -y libopus-dev pkg-config
+        with:
+          bun-version: 1.5.0
+      - run:
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libopus-dev
+          pkg-config
       - uses: golangci/golangci-lint-action@v9
         with:
           install-only: true
       - run: golangci-lint config verify
-      - uses: hu553in/repo-ops/.github/actions/setup-shfmt@main
+      - uses: hu553in/repo-ops/.github/actions/setup-tools@main
+        with:
+          lefthook: 'true'
+          shfmt: 'true'
       - run: make install-deps
-      - env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: make check
+      - run: make check

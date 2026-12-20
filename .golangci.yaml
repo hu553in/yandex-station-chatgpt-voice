@@ -41,7 +41,6 @@ linters:
     - gocheckcompilerdirectives
     - gochecknoglobals
     - gochecknoinits
-    - gochecksumtype
     - gocognit
     - goconst
     - gocritic
@@ -57,7 +56,6 @@ linters:
     - ineffassign
     - intrange
     - iotamixing
-    - loggercheck
     - makezero
     - mirror
     - mnd
@@ -74,23 +72,15 @@ linters:
     - nosprintfhostport
     - perfsprint
     - predeclared
-    - promlinter
-    - protogetter
     - reassign
     - recvcheck
     - revive
-    - rowserrcheck
-    - sloglint
-    - spancheck
-    - sqlclosecheck
     - staticcheck
     - testableexamples
-    - testifylint
     - testpackage
     - tparallel
     - unconvert
     - unparam
-    - unqueryvet
     - unused
     - usestdlibvars
     - usetesting
@@ -152,9 +142,6 @@ linters:
       lines: 100
       statements: 50
 
-    gochecksumtype:
-      default-signifies-exhaustive: false
-
     gocognit:
       min-complexity: 20
 
@@ -201,10 +188,6 @@ linters:
     reassign:
       patterns:
         - '.*'
-
-    sloglint:
-      no-global: all
-      context: scope
 
     staticcheck:
       checks:

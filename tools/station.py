@@ -9,13 +9,13 @@ import re
 import secrets
 import shlex
 import struct
-import subprocess  # nosec B404 # explicit local argv, no host shell
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 APP = "/data/yandex-station-chatgpt-voice"
-LOG = "/tmp/yandex-station-chatgpt-voice.log"  # nosec B108 # device log guarded for symlinks and mode 0600
+LOG = "/tmp/yandex-station-chatgpt-voice.log"  # noqa: S108 - symlink/0600-guarded Station log
 LIBS = "/system/vendor/quasar/libs:/system/vendor/lib:/system/lib:/usr/lib:/lib"
 BINARY = Path(__file__).resolve().parent.parent / "build/yandex-station-chatgpt-voice"
 BROWSER_LOGIN = Path(__file__).resolve().parent / "browser_login.py"
@@ -323,7 +323,7 @@ esac
 
 def adb_run(args, *command, quiet=False):
     try:
-        result = subprocess.run(  # nosec B603 # explicitly selected ADB argv, no host shell
+        result = subprocess.run(  # noqa: S603 - selected ADB argv, no host shell
             [args.adb, "-s", args.serial, *command],
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -539,7 +539,7 @@ def browser_sign_in(local):
         str(local),
     ]
     try:
-        process = subprocess.Popen(command)  # nosec B603 # fixed uv subcommands and project paths, no shell
+        process = subprocess.Popen(command)  # noqa: S603 - fixed uv argv, no host shell
     except OSError:
         raise RuntimeError("Cannot run uv; install it as described in the README.") from None
     try:
@@ -677,8 +677,7 @@ def main():  # noqa: PLR0912, PLR0915
         command = [args.adb, "-s", args.serial, "shell"]
         if args.action == "logs":
             command.append(f"tail -n 100 -F {shlex.quote(LOG)}")
-        # Run the explicitly selected ADB argv without a host shell.
-        exit_code = subprocess.call(command)  # nosec B603
+        exit_code = subprocess.call(command)  # noqa: S603 - selected ADB argv, no host shell
         raise SystemExit(exit_code)
     data = arm_binary(BINARY) if args.action == "install" else None
     if args.action == "login":

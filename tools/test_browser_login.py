@@ -1,7 +1,7 @@
 import json
 import os
 import stat
-import subprocess  # nosec B404 # explicit local argv, no host shell
+import subprocess
 import sys
 import tempfile
 import types
@@ -456,7 +456,7 @@ class RealChromeFixtureTest(unittest.TestCase):
     def test_capture_through_installed_chrome(self):
         uv = os.environ.get("UV") or "uv"
         headed = os.environ.get("STATION_BROWSER_HEADED", "")
-        result = subprocess.run(  # nosec B603 # local test fixture or fixed tool argv
+        result = subprocess.run(  # noqa: S603 - local test fixture or fixed tool argv
             [
                 uv,
                 "run",
@@ -473,7 +473,7 @@ class RealChromeFixtureTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
-        result = subprocess.run(  # nosec B603 # local test fixture or fixed tool argv
+        result = subprocess.run(  # noqa: S603 - local test fixture or fixed tool argv
             [
                 uv,
                 "run",

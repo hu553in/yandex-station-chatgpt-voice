@@ -14,10 +14,10 @@ Station and connects directly to ChatGPT. Once it is running, the computer can d
 tested Mini 2 setup. For another model or firmware, start with the
 [HackAlice device catalog](https://hackalice.me/devices/).
 
-[Before you start](#1-check-the-station-and-chatgpt) · [Computer setup](#2-prepare-the-computer) ·
-[Install](#3-connect-and-install) · [Sign in](#4-sign-in-to-chatgpt) ·
-[First conversation](#5-check-a-conversation) · [Manage](#manage-the-client) ·
-[Settings](#change-the-voice-or-model) · [Troubleshooting](#troubleshooting)
+[Before you start](#1-check-the-station-and-chatgpt) | [Computer setup](#2-prepare-the-computer) |
+[Install](#3-connect-and-install) | [Sign in](#4-sign-in-to-chatgpt) |
+[First conversation](#5-check-a-conversation) | [Manage](#manage-the-client) |
+[Settings](#change-the-voice-or-model) | [Troubleshooting](#troubleshooting)
 
 ## 1. Check the Station and ChatGPT
 
@@ -52,14 +52,14 @@ installation if you already have the required tools.
 
 Install [Homebrew](https://brew.sh/) if `brew --version` does not work:
 
-```sh
+```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
 Follow the installer's **Next steps** to add `brew` to your shell. Accept the Command Line Tools
 installation if prompted. Open a new terminal, then run:
 
-```sh
+```bash
 brew install go uv python pkgconf
 brew install --cask android-platform-tools
 ```
@@ -69,7 +69,7 @@ brew install --cask android-platform-tools
 <details>
 <summary>Ubuntu 24.04 or newer: install the tools</summary>
 
-```sh
+```bash
 sudo apt-get update
 sudo apt-get install -y git make curl ca-certificates adb golang-go python3 pkg-config nano
 curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -95,7 +95,7 @@ browser.
 Download the project into a folder **without spaces in its path**. The Opus build cannot use a path
 with whitespace.
 
-```sh
+```bash
 mkdir -p ~/Projects
 cd ~/Projects
 git clone https://github.com/hu553in/yandex-station-chatgpt-voice.git
@@ -105,14 +105,14 @@ make build
 
 `build` downloads Go modules, the pinned Zig compiler and Opus, then builds the ARM audio library.
 It prints compiler feature probes. Judge completion by the build checkpoint below. A host Opus
-development package is needed only for [developer checks](#developer-checks).
+development package is needed only for [developer checks](#development).
 
 **Checkpoint:** `make build` finishes without an error and creates
 `build/yandex-station-chatgpt-voice`. This is the Linux ARM client for the Station, not a Mac app.
 
 Run the remaining `make` commands from this folder. In a new terminal, return with:
 
-```sh
+```bash
 cd ~/Projects/yandex-station-chatgpt-voice
 ```
 
@@ -123,7 +123,7 @@ home-network address, for example `192.168.1.50`. A DHCP reservation can keep it
 
 Each project has its own `config.mk`. Create the file in this Voice project once:
 
-```sh
+```bash
 if [ ! -e config.mk ] && [ ! -L config.mk ]; then cp config.example.mk config.mk; fi
 nano config.mk
 ```
@@ -139,7 +139,7 @@ Git. Keep the file when returning to this guide.
 
 Connect and inspect the Station before uploading anything:
 
-```sh
+```bash
 make connect
 make status
 ```
@@ -150,7 +150,7 @@ cannot connect, fix root access or the address before continuing.
 
 Install the client:
 
-```sh
+```bash
 make install
 ```
 
@@ -163,7 +163,7 @@ keeps the old binary as `client.previous`, and leaves the new client stopped.
 The Station needs your ChatGPT sign-in. You sign in once in a browser on the computer. After that,
 the Station keeps the session fresh by itself.
 
-```sh
+```bash
 make login
 ```
 
@@ -208,13 +208,13 @@ package.
 
 Start the client:
 
-```sh
+```bash
 make start
 ```
 
 Wait more than **three seconds**, then run:
 
-```sh
+```bash
 make status
 ```
 
@@ -236,7 +236,7 @@ before the high tone is discarded, so wait for the tone before asking your quest
 
 **After a Station reboot, start the client again from the computer:**
 
-```sh
+```bash
 cd ~/Projects/yandex-station-chatgpt-voice
 make connect start
 ```
@@ -248,7 +248,7 @@ changed, update `STATION_IP` first.
 
 After restarting the computer or changing networks, reconnect before running device commands:
 
-```sh
+```bash
 cd ~/Projects/yandex-station-chatgpt-voice
 make connect
 ```
@@ -274,7 +274,7 @@ continues to follow the current log after rotation.
 
 First complete a conversation using `make start`. Then enable boot startup:
 
-```sh
+```bash
 make enable-autostart
 make status
 ```
@@ -291,7 +291,7 @@ by your last `make start` or `make restart` and starts wake detection, not a con
 
 ### Return to the previous build
 
-```sh
+```bash
 make rollback start
 ```
 
@@ -326,7 +326,7 @@ a running client uses the new session from its next call.
 
 In the project folder, run:
 
-```sh
+```bash
 git pull --ff-only && make install restart
 ```
 
@@ -336,7 +336,7 @@ refuses local changes, inspect them before replacing anything.
 **Updating from a version that used `make auth`:** its saved token cannot renew, so sign in once
 with the browser before starting:
 
-```sh
+```bash
 git pull --ff-only && make install && make login && make start
 ```
 
@@ -371,7 +371,7 @@ passed to the client as literal arguments.
 
 The executable also accepts run flags:
 
-```sh
+```bash
 client run --voice=orbit --backend-model=gpt-6-thinking --backend-thinking-effort=disabled
 ```
 
@@ -502,13 +502,13 @@ Yandex wake-word model. Other firmware layouts are not supported by the current 
 For a mutation lock, confirm no install, sign-in, start, or stop is running. Inspect filenames and
 permissions without printing the saved session:
 
-```sh
+```bash
 make shell
 ```
 
 Inside that shell:
 
-```sh
+```bash
 ls -ld /data/.yandex-station-chatgpt-voice.lock
 ls -la /data/yandex-station-chatgpt-voice/
 exit
@@ -521,7 +521,7 @@ the previous operation's outcome. If that is unclear, keep the files and lock ra
 Only after confirming the outcome and that no mutation command is still running, open `make shell`
 again and clear the leftover staging files and stale lock:
 
-```sh
+```bash
 rm -f /data/yandex-station-chatgpt-voice/.auth-* /data/yandex-station-chatgpt-voice/.candidate-* &&
   rm -f /data/.yandex-station-chatgpt-voice.lock/owner &&
   rmdir /data/.yandex-station-chatgpt-voice.lock
@@ -548,13 +548,13 @@ install Go at the version declared in [`go.mod`](go.mod) or newer.
 **This deletes the saved session and previous binary as well as the client.** Stop it and open the
 Station shell:
 
-```sh
+```bash
 make disable-autostart stop shell
 ```
 
 Run the following **inside that shell**, then return to the computer:
 
-```sh
+```bash
 rm -rf /data/yandex-station-chatgpt-voice \
   /tmp/yandex-station-chatgpt-voice /tmp/yandex-station-chatgpt-voice.log \
   /tmp/yandex-station-chatgpt-voice.log.1
@@ -563,57 +563,40 @@ exit
 
 Root access and the original Alice services remain.
 
-## Developer checks
+## Development
 
 Normal installation does not need these checks. For development, install
-[Bun](https://bun.sh/docs/installation),
-[golangci-lint](https://golangci-lint.run/docs/welcome/install/local/) and
-[shfmt](https://github.com/mvdan/sh), plus host Opus and a C compiler:
+[Bun](https://bun.sh/docs/installation), host Opus, a C compiler, and the lint/hook tools
+(`golangci-lint`, `shfmt`, `shellcheck`, `lefthook`, `actionlint`, `cocogitto`):
 
-```sh
+```bash
 # macOS, with Command Line Tools already installed
-brew install opus golangci-lint shfmt
+brew install opus golangci-lint shfmt shellcheck lefthook actionlint cocogitto
 ```
 
-```sh
-# Ubuntu, after installing the tools linked above
-sudo apt-get install -y build-essential libopus-dev
+```bash
+# Ubuntu (also install Bun, golangci-lint, lefthook, actionlint, and cocogitto)
+sudo apt-get install -y build-essential libopus-dev pkg-config shfmt shellcheck
 ```
 
-Developer dependencies can build Rust extensions when a Python wheel is unavailable. Install
-[Rust](https://rustup.rs/) if uv reports a missing Rust compiler. Normal installation and sign-in do
-not install developer tools.
-
-Then run:
-
-```sh
+```bash
 make install-deps
+lefthook install
 make check
 ```
 
-This checks formatting, Go/Python/C/shell lint, types, dependencies, known vulnerabilities, unused
-code, Bandit, host tests, the ARM build, and GitHub Actions. Tests use local fixtures, virtual Pion
-packets and a local HTTPS server. They do not contact a Station or ChatGPT. `make lint-fix` applies
-supported fixes; `make check-fix` applies them and then repeats all checks.
+Run `make check-fix` to apply supported fixes before the full check; `make check-static-fix` applies
+autofixes before `make check-static`.
 
-`make check` does not need a browser. To check installed Chrome against a synthetic local page, with
-no account or ChatGPT traffic, run:
+`make check` uses local fixtures and does not need a browser, Station, or ChatGPT. To check
+installed Chrome against a synthetic local page:
 
-```sh
+```bash
 STATION_BROWSER_TEST=1 uv run --locked python -B -m unittest discover -s tools -p 'test_browser_login.py'
 ```
 
 Add `STATION_BROWSER_HEADED=1` to watch the window, or `CHROME=/path/to/chrome` to test another
-browser. This proves browser handling only, not a real ChatGPT sign-in.
-
-Go dependencies and tools live in `go.mod`; Python dependencies, including Playwright, live in
-`pyproject.toml` and `uv.lock`. Update Opus and its archive checksum together in the build script.
-
-After `make install-deps`, enable the project checks and Conventional Commit hooks once per clone:
-
-```sh
-bunx lefthook install
-```
+browser.
 
 `make build` targets Linux ARMv7 with the hard-float ABI. Its compiler wrappers and static ARM Opus
 library live under `.cache/`. `make clean` removes `build/` and keeps that cache, local settings and
@@ -629,3 +612,7 @@ guides and firmware research. The companion root guide builds on
 The protocol work uses [chatgpt-web-voice](https://github.com/dyhhhhhh/chatgpt-web-voice) as a
 reference. Terminal event handling also uses
 [Alisa ChatGPT Voice](https://github.com/rison1337/Alisa-ChatGPT-voice-assistant) as a reference.
+
+## License
+
+[MIT](LICENSE)

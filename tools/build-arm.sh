@@ -28,7 +28,7 @@ esac
   exit 2
 }
 for tool in "$GO" "$UV" "$PYTHON" "$MAKE" pkg-config curl tar; do
-  command -v "$tool" > /dev/null || {
+  command -v "$tool" >/dev/null || {
     echo "Required command missing: $tool" >&2
     exit 1
   }
@@ -54,7 +54,7 @@ for compiler in cc ar ranlib; do
   case "$compiler" in cc) flags=' -target arm-linux-gnueabihf.2.30 -mcpu=cortex_a7' ;; *) flags= ;; esac
   # Keep UV and positional arguments literal for the generated wrapper.
   # shellcheck disable=SC2016
-  printf '#!/bin/sh\nexec "${UV:-uv}" tool run --exclude-newer %s --from ziglang==%s python-zig %s%s "$@"\n' "$ZIG_EXCLUDE_NEWER" "$ZIG_VERSION" "$compiler" "$flags" > "$wrapper"
+  printf '#!/bin/sh\nexec "${UV:-uv}" tool run --exclude-newer %s --from ziglang==%s python-zig %s%s "$@"\n' "$ZIG_EXCLUDE_NEWER" "$ZIG_VERSION" "$compiler" "$flags" >"$wrapper"
   chmod 755 "$wrapper"
 done
 export UV
@@ -84,7 +84,7 @@ if [ ! -f "$prefix/.build-key" ] || [ "$(cat "$prefix/.build-key")" != "$key" ] 
     "$MAKE" -j "$JOBS"
     "$MAKE" install
   )
-  printf '%s\n' "$key" > "$prefix/.build-key"
+  printf '%s\n' "$key" >"$prefix/.build-key"
 fi
 
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" PKG_CONFIG_PATH='' PKG_CONFIG_SYSROOT_DIR=''

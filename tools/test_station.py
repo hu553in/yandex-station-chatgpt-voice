@@ -4,7 +4,7 @@ import json
 import os
 import shlex
 import shutil
-import subprocess  # nosec B404 # explicit local argv, no host shell
+import subprocess
 import sys
 import tempfile
 import time
@@ -88,7 +88,7 @@ verify_process() {
             raise AssertionError("Unexpected shell wrapper")
         original = next(lexer)
         outer = command[1].replace(shlex.quote(original), shlex.quote(local_script(original)), 1)
-        result = subprocess.run(  # nosec B603 # local test fixture or fixed tool argv
+        result = subprocess.run(  # noqa: S603 - local test fixture with fixed tool argv
             ["/bin/sh", "-c", outer], capture_output=True, timeout=10, check=False
         )
         if result.returncode:
@@ -127,7 +127,7 @@ verify_process() {
 
 class BootScriptTest(unittest.TestCase):
     def test_saved_startup_respects_pause_and_mutation_lock(self):
-        subprocess.run(["sh", "-n"], input=station.BOOT_STUB, check=True)  # nosec B603 B607 # local test fixture or fixed tool argv
+        subprocess.run(["sh", "-n"], input=station.BOOT_STUB, check=True)  # noqa: S607 - fixed local shell fixture
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             app = root / "app"
@@ -145,14 +145,14 @@ class BootScriptTest(unittest.TestCase):
                 )
             )
             (app / "stopped").touch()
-            subprocess.run(["sh"], input=script, text=True, capture_output=True, check=True)  # nosec B603 B607 # local test fixture or fixed tool argv
+            subprocess.run(["sh"], input=script, text=True, capture_output=True, check=True)  # noqa: S607 - fixed local shell fixture
             self.assertFalse(launched.exists())
             (app / "stopped").unlink()
             lock.mkdir()
-            subprocess.run(["sh"], input=script, text=True, capture_output=True, check=True)  # nosec B603 B607 # local test fixture or fixed tool argv
+            subprocess.run(["sh"], input=script, text=True, capture_output=True, check=True)  # noqa: S607 - fixed local shell fixture
             self.assertFalse(launched.exists())
             lock.rmdir()
-            subprocess.run(["sh"], input=script, text=True, capture_output=True, check=True)  # nosec B603 B607 # local test fixture or fixed tool argv
+            subprocess.run(["sh"], input=script, text=True, capture_output=True, check=True)  # noqa: S607 - fixed local shell fixture
             self.assertEqual(launched.read_text(), "--voice=custom voice\n")
             self.assertFalse(lock.exists())
             launched.unlink()
@@ -160,7 +160,7 @@ class BootScriptTest(unittest.TestCase):
                 'mkdir "$lock"',
                 'mkdir() { : > "$app/stopped"; command mkdir "$@"; }\nmkdir "$lock"',
             )
-            subprocess.run(["sh"], input=racing_script, text=True, capture_output=True, check=True)  # nosec B603 B607 # local test fixture or fixed tool argv
+            subprocess.run(["sh"], input=racing_script, text=True, capture_output=True, check=True)  # noqa: S607 - fixed local shell fixture
             self.assertFalse(
                 launched.exists(), "boot ignored a stop completed before lock admission"
             )
@@ -173,9 +173,9 @@ class RuntimeDirectoryTest(unittest.TestCase):
             root = Path(directory)
             runtime = root / "runtime"
             runtime.mkdir(mode=0o700)
-            # Fixed local ls argv reads only this test's temporary runtime directory.
-            mode_output = subprocess.check_output(  # nosec B603 B607
-                ["ls", "-ldn", str(runtime)], env={**os.environ, "LC_ALL": "C"}
+            mode_output = subprocess.check_output(  # noqa: S603 - fixed local ls argv
+                ["ls", "-ldn", str(runtime)],  # noqa: S607 - fixed local ls fixture
+                env={**os.environ, "LC_ALL": "C"},
             )
             private_mode = mode_output.decode().split()[0]
             for name, mode, owner, symlink, expected in (
@@ -197,7 +197,7 @@ class RuntimeDirectoryTest(unittest.TestCase):
                         f"\nruntime={shlex.quote(str(selected))}\n"
                         "stat() { return 127; }\nprocess\n"
                     )
-                    result = subprocess.run(  # nosec B603 # local test fixture or fixed tool argv
+                    result = subprocess.run(  # noqa: S603 - local test fixture, fixed argv
                         ["/bin/sh", "-c", script], capture_output=True, timeout=5, check=False
                     )
                     self.assertEqual(result.returncode, expected, result.stderr)
@@ -316,8 +316,8 @@ class FakeStationTest(unittest.TestCase):
         )
 
     def run_make(self, action, succeeds=True):
-        result = subprocess.run(  # nosec B603 B607 # local test fixture or fixed tool argv
-            [
+        result = subprocess.run(  # noqa: S603 - local test fixture with fixed make argv
+            [  # noqa: S607 - fixed local make fixture
                 "make",
                 "--no-print-directory",
                 "-o",
@@ -358,8 +358,8 @@ class LaunchSettingsTest(FakeStationTest):
                     client.write_text("#!/bin/sh\necho 'unsupported command' >&2\nexit 1\n")
                 elif name == "missing":
                     client.unlink()
-                result = subprocess.run(  # nosec B603 B607 # local test fixture or fixed tool argv
-                    [
+                result = subprocess.run(  # noqa: S603 - local test fixture with fixed make argv
+                    [  # noqa: S607 - fixed local make fixture
                         "make",
                         "--no-print-directory",
                         f"PYTHON={sys.executable}",
@@ -459,9 +459,8 @@ class LaunchSettingsTest(FakeStationTest):
         )
         startup = self.root / "app/start.sh"
         self.assertEqual(startup.stat().st_mode & 0o777, 0o700)
-        # Parse only the startup script written in this test's temporary directory.
         command = ["sh", "-n", str(startup)]
-        subprocess.run(command, check=True)  # nosec B603
+        subprocess.run(command, check=True)  # noqa: S603 - check generated temp startup script
         self.run_make("stop")
         self.assertTrue((self.root / "app/stopped").is_file())
         self.run_make("start")
@@ -556,8 +555,8 @@ class LoginTest(FakeStationTest):
         marker = self.root / "MUST_NOT_RUN"
         chrome = f"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome; touch {marker} `touch {marker}` $(touch {marker}) $HOME"  # noqa: E501
         self.configure(source=f"define CHROME\n{chrome.replace('$', '$$')}\nendef\n")
-        result = subprocess.run(  # nosec B603 B607 # local test fixture or fixed tool argv
-            [
+        result = subprocess.run(  # noqa: S603 - local test fixture with fixed make argv
+            [  # noqa: S607 - fixed local make fixture
                 "make",
                 "--no-print-directory",
                 f"PYTHON={sys.executable}",
@@ -617,7 +616,7 @@ class LoginTest(FakeStationTest):
         ):
             with self.subTest(flag=flag):
                 (self.root / flag).touch()
-                result = subprocess.run(  # nosec B603 # local test fixture or fixed tool argv
+                result = subprocess.run(  # noqa: S603 - local test fixture with fixed Python argv
                     [
                         sys.executable,
                         str(SOURCE / "tools/test_station.py"),

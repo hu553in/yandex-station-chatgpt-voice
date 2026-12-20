@@ -1,6 +1,6 @@
 import os
 import shutil
-import subprocess  # nosec B404 # explicit local argv, no host shell
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,8 +12,8 @@ class BuildTests(unittest.TestCase):
             script = Path(directory) / "checkout with spaces/tools/build-arm.sh"
             script.parent.mkdir(parents=True)
             shutil.copyfile(Path(__file__).with_name("build-arm.sh"), script)
-            result = subprocess.run(  # nosec B603 B607 # local test fixture or fixed tool argv
-                ["sh", str(script), "build"],
+            result = subprocess.run(  # noqa: S603 - local test fixture with fixed tool argv
+                ["sh", str(script), "build"],  # noqa: S607 - fixed local shell fixture
                 env={**os.environ, "GO": "station-test-missing-go-command"},
                 capture_output=True,
                 text=True,

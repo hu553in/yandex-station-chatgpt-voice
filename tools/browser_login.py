@@ -6,7 +6,7 @@ import json
 import os
 import shutil
 import socket
-import subprocess  # nosec B404 # explicit local argv, no host shell
+import subprocess
 import sys
 import tempfile
 import time
@@ -115,7 +115,7 @@ def running_chrome(playwright, program, profile, headless):
             if headless:
                 command.append("--headless=new")
             command.append("about:blank")
-            process = subprocess.Popen(  # nosec B603 # validated absolute Chrome executable and literal argv
+            process = subprocess.Popen(  # noqa: S603 - validated Chrome path and literal argv
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
