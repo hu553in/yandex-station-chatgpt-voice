@@ -715,6 +715,20 @@ class LoginTest(FakeStationTest):
         self.assertIn("No rule to make target", result.stderr)
 
 
+class ShellLineEndingTest(unittest.TestCase):
+    def test_completion_frame_with_legacy_pty(self):
+        for eol in (b"\n", b"\r\n", b"\r\r\n"):
+            with self.subTest(eol=eol):
+                args = SimpleNamespace(uncertain=False)
+                output = b"ready" + eol + eol + b"__VOICE_STATUS_test__0" + eol
+                with (
+                    mock.patch.object(station.secrets, "token_hex", return_value="test"),
+                    mock.patch.object(station, "adb_run", return_value=output),
+                ):
+                    self.assertEqual(station._adb_shell_inline(args, "echo ready"), b"ready\n")
+                self.assertFalse(args.uncertain)
+
+
 class UncertainCleanupTest(unittest.TestCase):
     def test_uncertain_shell_stops_remote_cleanup_and_removes_local_script(self):
         for failure in (
