@@ -188,6 +188,7 @@ func (a *audio) callback(output, _ []byte, frames uint32) {
 		return
 	}
 	var copied uint32
+	var peak int
 	for i := range min(int(frames), len(output)/stereoFrameBytes) {
 		if !a.epoch.allowed() {
 			clear(output)
@@ -209,6 +210,7 @@ func (a *audio) callback(output, _ []byte, frames uint32) {
 			continue
 		}
 		left, right := a.current.pcm[a.currentAt*2], a.current.pcm[a.currentAt*2+1]
+		peak = max(peak, int(left), -int(left), int(right), -int(right))
 		binary.LittleEndian.PutUint16(output[i*4:], uint16(left))
 		binary.LittleEndian.PutUint16(output[i*4+2:], uint16(right))
 		a.currentAt++
@@ -220,6 +222,7 @@ func (a *audio) callback(output, _ []byte, frames uint32) {
 	}
 	if copied != 0 {
 		a.media.playbackFrames.Add(uint64(copied))
+		observeIndicatorPlayback(a.epoch.led, peak)
 	}
 }
 
@@ -236,6 +239,7 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 	if encoder.SetComplexity(0) != nil {
 		return fmt.Errorf("%w: cannot set Opus encoder complexity", errStationAudio)
 	}
+	compressor := stationMicCompressor()
 	var packet [4000]byte
 	var expected uint64
 	haveFrame := false
@@ -258,6 +262,10 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 		}
 		expected = frame.sequence + 1
 		haveFrame = true
+		compressor.process(frame.pcm[:])
+		if a.epoch.led != nil {
+			observeIndicatorMic(a.epoch.led, pcmPeak(frame.pcm[:]))
+		}
 		n, encodeErr := encoder.Encode(frame.pcm[:], packet[:])
 		if encodeErr != nil {
 			return fmt.Errorf("%w: Opus capture encoding failed", errStationAudio)
@@ -276,6 +284,14 @@ func (a *audio) send(ctx context.Context, track *webrtc.TrackLocalStaticSample, 
 		}
 		a.media.micWrites.Add(1)
 	}
+}
+
+func pcmPeak(pcm []int16) int {
+	peak := 0
+	for _, s := range pcm {
+		peak = max(peak, int(s), -int(s))
+	}
+	return peak
 }
 
 func (a *audio) queueDecoded(pcm []int16) {

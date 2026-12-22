@@ -22,3 +22,5 @@ STATION_IP =
 # ADB = adb
 # ARM Opus build jobs, from 1 to 32.
 # JOBS = 2
+# Enable Station Midi (Yandex Cucumber DVT2) LED ring and logo animations at build time (0 or 1).
+# MIDI_LED = 1

@@ -32,6 +32,7 @@ type stationEpoch struct {
 	ctx                context.Context
 	cancel             context.CancelCauseFunc
 	output             *audio
+	led                ledIndicator
 	report             *log.Logger
 	readyPlayerStarted bool
 	faultMu            sync.Mutex
@@ -69,11 +70,26 @@ func (e *stationEpoch) allowed() bool {
 	return e.ctx.Err() == nil
 }
 
+func (e *stationEpoch) setLED(mode ledMode) {
+	if e == nil || e.led == nil {
+		return
+	}
+	if mode != ledIdle && !e.allowed() {
+		setIndicatorMode(e.led, ledIdle)
+		return
+	}
+	setIndicatorMode(e.led, mode)
+	if mode != ledIdle && !e.allowed() {
+		setIndicatorMode(e.led, ledIdle)
+	}
+}
+
 type stationGate struct {
 	mu      sync.Mutex
 	state   aliceState
 	number  uint64
 	current *stationEpoch
+	led     ledIndicator
 	changed chan struct{}
 }
 
@@ -83,6 +99,7 @@ func (g *stationGate) observe(ev nativeEvent) {
 	if !ev.activation && !ev.stateChanged {
 		return
 	}
+	var ledToRelease ledIndicator
 	g.mu.Lock()
 	if ev.activation {
 		g.state = aliceUnknown
@@ -91,11 +108,18 @@ func (g *stationGate) observe(ev nativeEvent) {
 	}
 	if g.state != aliceIdle {
 		g.number++
+		ledToRelease = g.led
 		if g.current != nil {
+			if ledToRelease == nil {
+				ledToRelease = g.current.led
+			}
 			g.current.revoke(errAlicePriority)
 		}
 	}
 	g.mu.Unlock()
+	if ledToRelease != nil {
+		setIndicatorMode(ledToRelease, ledIdle)
+	}
 	select {
 	case g.changed <- struct{}{}:
 	default:
@@ -134,6 +158,7 @@ func (g *stationGate) beginCue(parent context.Context, old *stationEpoch) *stati
 	old.revoke(context.Canceled)
 	g.number++
 	g.current = newStationEpoch(parent, g.number)
+	g.current.led = old.led
 	return g.current
 }
 
@@ -141,6 +166,9 @@ func (g *stationGate) finish(e *stationEpoch, result error) error {
 	e.revoke(context.Canceled)
 	if cause := context.Cause(e.ctx); errors.Is(cause, errAlicePriority) && !errors.Is(result, cause) {
 		result = errors.Join(result, cause)
+	}
+	if result != nil {
+		setIndicatorMode(e.led, ledIdle)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -283,7 +311,9 @@ func runStation(parent context.Context, sessionFile string, settings sessionSett
 		}
 		return errors.New("cannot connect to native Alice state")
 	}
-	return serveStation(parent, conn, out, func(e *stationEpoch, gate *stationGate) error {
+	led := newStationLED()
+	defer closeIndicator(led)
+	return serveStationWithLED(parent, conn, out, led, func(e *stationEpoch, gate *stationGate) error {
 		return runStationEpoch(e, gate, sessionFile, settings)
 	}, func(ctx context.Context, frequency cueFrequency) error {
 		_, playErr := playCue(ctx, frequency)
@@ -298,9 +328,21 @@ func serveStation(
 	attempt func(*stationEpoch, *stationGate) error,
 	play func(context.Context, cueFrequency) error,
 ) error {
+	return serveStationWithLED(parent, conn, out, nil, attempt, play)
+}
+
+func serveStationWithLED(
+	parent context.Context,
+	conn net.Conn,
+	out io.Writer,
+	led ledIndicator,
+	attempt func(*stationEpoch, *stationGate) error,
+	play func(context.Context, cueFrequency) error,
+) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	gate := newStationGate()
+	gate.led = led
 	report := log.New(out, "", log.LstdFlags|log.LUTC)
 	defer report.Print("Station voice stopped.")
 	stateDone := make(chan error, 1)
@@ -319,6 +361,7 @@ func serveStation(
 		default:
 		}
 		if epoch := gate.begin(ctx); epoch != nil {
+			epoch.led = led
 			epoch.report = report
 			if err := finishStationAttempt(ctx, gate, epoch, attempt(epoch, gate), play); err != nil {
 				return err
@@ -370,11 +413,7 @@ func finishStationAttempt(
 		report.Print("Voice attempt failed: ", err)
 	}
 	if cue != nil {
-		cueErr := play(cue.ctx, frequency)
-		_ = gate.finish(cue, nil)
-		if cueErr != nil && !errors.Is(cueErr, errAlicePriority) && !errors.Is(cueErr, context.Cause(ctx)) {
-			report.Print("Voice cue failed: ", cueErr)
-		}
+		playStationCue(ctx, gate, cue, frequency, play, report)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -389,6 +428,31 @@ func finishStationAttempt(
 		return err
 	}
 	return nil
+}
+
+func playStationCue(
+	ctx context.Context,
+	gate *stationGate,
+	cue *stationEpoch,
+	frequency cueFrequency,
+	play func(context.Context, cueFrequency) error,
+	report *log.Logger,
+) {
+	if frequency == failureCueFrequency {
+		cue.setLED(ledError)
+	}
+	cueErr := play(cue.ctx, frequency)
+	if frequency == failureCueFrequency {
+		mode := ledIdle
+		if cue.allowed() {
+			mode = ledFadeOut
+		}
+		setIndicatorMode(cue.led, mode)
+	}
+	_ = gate.finish(cue, nil)
+	if cueErr != nil && !errors.Is(cueErr, errAlicePriority) && !errors.Is(cueErr, context.Cause(ctx)) {
+		report.Print("Voice cue failed: ", cueErr)
+	}
 }
 
 //nolint:gocognit // Wake admission and detector/capture teardown must stay ordered against Alice revocation.

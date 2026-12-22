@@ -10,9 +10,10 @@ ADB ?= adb
 STATION_IP ?=
 CHROME ?=
 JOBS ?= 2
+MIDI_LED ?= 0
 
 -include config.mk
-export GO UV PYTHON JOBS MAKE
+export GO UV PYTHON JOBS MAKE MIDI_LED
 
 C_FILES := $(wildcard internal/voice/*.c internal/voice/*.h internal/voice/testdata/*.c)
 GO_HOST := CGO_ENABLED=1 GOOS="$$($(GO) env GOHOSTOS)" GOARCH="$$($(GO) env GOHOSTARCH)"

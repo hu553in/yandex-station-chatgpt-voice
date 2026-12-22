@@ -412,6 +412,14 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if !e.allowed() {
 		return context.Cause(e.ctx)
 	}
+	e.setLED(ledConnecting)
+	defer func() {
+		if result == nil {
+			setIndicatorMode(e.led, ledFadeOut)
+			return
+		}
+		setIndicatorMode(e.led, ledIdle)
+	}()
 	client := callClient()
 	defer client.CloseIdleConnections()
 	renewCtx, stopRenew := context.WithTimeoutCause(e.ctx, renewTimeout, errRenewTimeout)
@@ -540,6 +548,7 @@ func runCall(e *stationEpoch, sessionFile string, capture *stationCapture, setti
 	if err = capture.beginStreaming(ctx); err != nil {
 		return complete(err)
 	}
+	e.setLED(ledActive)
 	mediaReadyAt = time.Now()
 	e.report.Printf("Voice media ready. Setup took %s.", mediaReadyAt.Sub(setupStarted).Round(time.Millisecond))
 	workers.Go(func() {

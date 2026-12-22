@@ -7,8 +7,10 @@ Station and connects directly to ChatGPT. Once it is running, the computer can d
 
 - **Wake words.** Say "Яндекс" for ChatGPT. "Алиса" still starts the original assistant.
 - **Account.** Uses your ChatGPT account's Voice access and limits. No OpenAI API key is needed.
-- **Hardware.** Tested only on Station Mini 2 (`YNDX-00020`) with firmware
-  `0.369.1.46.4778262943.20261013.299`. The client needs root ADB and the original Alice services.
+- **Hardware.** Tested on Station Mini 2 (`YNDX-00020`) with firmware
+  `0.369.1.46.4778262943.20261013.299`. A Station Midi (`Yandex Cucumber DVT2`) also passed a voice
+  conversation test at close and normal speaking distances. The client needs root ADB and the
+  original Alice services.
 
 **Need root ADB?** See [Yandex Station root](https://github.com/hu553in/yandex-station-root) for the
 tested Mini 2 setup. For another model or firmware, start with the
@@ -223,6 +225,21 @@ make status
 ChatGPT access.
 
 ## 5. Check a conversation
+
+On Station Midi boards reporting `Yandex Cucumber DVT2` in `/proc/device-tree/model`, the client
+boosts quiet speech by up to 32x and compresses louder speech at 4:1 before Opus encoding.
+This only affects the microphone audio sent to ChatGPT. Other boards and stations with no readable
+model keep their original microphone levels.
+
+To enable LED ring and logo animations on Station Midi (`Yandex Cucumber DVT2`), build with
+`MIDI_LED = 1` in `config.mk` (or `make build MIDI_LED=1`). Default builds omit the Station Midi LED
+package completely. When enabled on `Yandex Cucumber DVT2`, the client drives the 24-LED ring and
+6-LED logo directly through `/sys/class/leds/cucumber:*` using atomic `aw21036`/`aw2101x` sync
+transactions: soft localized flashes while connecting after "Яндекс", a 300 ms crossfade into a
+flowing circular gradient with localized audio-reactive flashes during conversation, a crimson
+double pulse on setup failure, and a 400 ms fade-out on normal completion. When fade-out finishes,
+the client stops, or native Alice takes priority, the client commits an all-zero frame and restores
+the `ledfb-ring` and `ledfb-logo` triggers immediately.
 
 1. Say **"Яндекс"** on its own. Wait for the short high tone.
 2. After the tone, say **"Сосчитай от одного до десяти"**. Check that the whole answer is audible.
