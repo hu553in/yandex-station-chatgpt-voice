@@ -137,7 +137,7 @@ func waitingContext(parent context.Context) (*lockWaitContext, context.CancelCau
 }
 
 func TestRenewalThreshold(t *testing.T) {
-	const exp = 4102444800
+	const exp int64 = 4102444800
 	expires := time.Unix(exp, 0)
 	token := syntheticJWT(fmt.Sprintf(`{"exp":%d}`, exp))
 	for _, tc := range []struct {

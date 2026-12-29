@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a feature, protocol change, or support for another Station model.
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: State the problem you hit in a few sentences. Keep it short.
+    validations:
+      required: true
+  - type: textarea
+    id: smallest_change
+    attributes:
+      label: Smallest change that would help
+      description: Describe the smallest change that solves the problem.
+    validations:
+      required: true
+  - type: input
+    id: station_model
+    attributes:
+      label: Station model and willingness to test
+      description:
+        If you can test changes on hardware, include your Station model code and firmware.
+      placeholder: YNDX-00020 on 0.369.1.46.4778262943.20261013.299, can test locally
+    validations:
+      required: false

@@ -565,9 +565,12 @@ Root access and the original Alice services remain.
 
 ## Development
 
-Normal installation does not need these checks. For development, install
-[Bun](https://bun.sh/docs/installation), host Opus, a C compiler, and the lint/hook tools
-(`golangci-lint`, `shfmt`, `shellcheck`, `lefthook`, `actionlint`, `cocogitto`):
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open an issue or pull request.
+
+Normal installation does not need these checks. In addition to the tools from
+[step 2](#2-prepare-the-computer), install [Bun](https://bun.sh/docs/installation), host Opus, a C
+compiler, and the lint and hook tools (`golangci-lint`, `shfmt`, `shellcheck`, `lefthook`,
+`actionlint`, and `cocogitto` for the optional commit-msg hook):
 
 ```bash
 # macOS, with Command Line Tools already installed

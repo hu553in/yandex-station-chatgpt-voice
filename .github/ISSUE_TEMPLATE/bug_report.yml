@@ -1,0 +1,105 @@
+name: Bug report
+description: Report a bug in the ChatGPT Voice client or helper tools.
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not report security vulnerabilities here. Use [GitHub Security
+        Advisories](https://github.com/hu553in/yandex-station-chatgpt-voice/security/advisories/new)
+        instead.
+
+  - type: input
+    id: model_code
+    attributes:
+      label: Model code from the sticker
+      description: >-
+        Copy the model code from the sticker on the bottom of the Station. Write Unknown or Not
+        applicable for build, host tool, or documentation bugs.
+      placeholder: YNDX-00020
+    validations:
+      required: true
+  - type: input
+    id: firmware_version
+    attributes:
+      label: Full firmware version
+      description: >-
+        Paste the full firmware version from Дом с Алисой. Write Unknown or Not applicable for
+        build, host tool, or documentation bugs.
+      placeholder: 0.369.1.46.4778262943.20261013.299
+    validations:
+      required: true
+  - type: input
+    id: project_commit
+    attributes:
+      label: Project commit
+      description:
+        If you built from a Git checkout, paste the output of `git rev-parse --short HEAD`.
+      placeholder: a1b2c3d
+    validations:
+      required: false
+  - type: dropdown
+    id: adb_and_alice
+    attributes:
+      label: Root ADB and native Alice status
+      description:
+        Select the current state on the Station, or choose Not checked for host-only bugs.
+      options:
+        - Both root ADB and native Alice work
+        - Root ADB works, but native Alice does not work as expected
+        - Root ADB does not work
+        - Not checked or host-only bug
+    validations:
+      required: true
+  - type: input
+    id: voice_settings
+    attributes:
+      label: Voice settings
+      description: >-
+        State whether you use defaults or custom `VOICE`, `BACKEND_MODEL`, or
+        `BACKEND_THINKING_EFFORT` values.
+      placeholder: defaults
+    validations:
+      required: false
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened
+      description: >-
+        Describe what you did, what you expected, and what happened instead. Include your host OS
+        for build, login, or other local tool failures.
+    validations:
+      required: true
+  - type: textarea
+    id: make_status
+    attributes:
+      label: Relevant lines from make status
+      description: >-
+        Paste relevant lines from `make status`, such as `Runtime missing` or client state. Leave
+        this blank or explain why `make status` could not run for build or host-only bugs. Remove
+        your Station IP, local paths, and `config.mk` values before you post.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: make_logs
+    attributes:
+      label: Relevant lines from make logs
+      description: >-
+        Include any available `Voice media` lines, setup errors, and `stage=` on setup timeouts.
+        Review the lines first and remove any secrets or private data.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I checked the Troubleshooting section in README.md.
+          required: true
+        - label: >-
+            I removed `config.mk`, local paths, local IPs, `session.json`, cookies, and tokens from
+            this report.
+          required: true
