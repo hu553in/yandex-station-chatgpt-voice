@@ -6,7 +6,7 @@ The maintainer develops and tests this project on a Station Mini 2 (`YNDX-00020`
 `0.369.1.46.4778262943.20261013.299`. This project stays a focused ChatGPT Voice bridge that
 preserves native Alice priority.
 
-Issues in English or Russian are welcome.
+Use English for issues, pull requests, and documentation.
 
 ## Before you write code
 
