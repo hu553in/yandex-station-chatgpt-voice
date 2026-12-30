@@ -193,8 +193,6 @@ linters:
       checks:
         - all
         - -ST1000
-        - -ST1016
-        - -QF1008
 
     usetesting:
       os-temp-dir: true
@@ -217,8 +215,6 @@ linters:
         linters: [revive]
       - path: '_test\.go'
         linters:
-          - bodyclose
-          - dupl
           - errcheck
           - funlen
           - goconst

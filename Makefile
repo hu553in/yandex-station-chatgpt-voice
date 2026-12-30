@@ -33,8 +33,8 @@ help:
 	  'check-deps        Check Go module dependency consistency' \
 	  'check-vulns       Run Go and Python vulnerability checks' \
 	  'check-c           Run clang-tidy on native C sources' \
-	  'check-static      Run fast offline lint, hook, type, dependency, C and workflow checks' \
-	  'check-static-fix  Apply supported fixes, then run fast offline checks' \
+	  'check-static      Run fast lint, hook, type, dependency, C and workflow checks' \
+	  'check-static-fix  Apply supported fixes, then run fast checks' \
 	  'test              Run Python helper and Go race tests (requires uv, host Opus, pkg-config and cc)' \
 	  'check             Run local lint, types, dependencies, vulnerabilities, tests, build and CI checks' \
 	  'check-fix         Apply supported fixes, then run all checks' \
@@ -102,7 +102,7 @@ check-deps:
 check-vulns:
 	$(host-check)
 	$(GO_HOST) $(GO) tool govulncheck -tags=nolibopusfile ./...
-	$(UV) tool run --python '>=3.13,<3.15' --exclude-newer 3d --no-build 'pysentry-rs>=0.5.0' .
+	$(UV) tool run --python '>=3.13' --exclude-newer 3d --no-build 'pysentry-rs>=0.5.1' .
 
 .PHONY: check-c
 check-c:

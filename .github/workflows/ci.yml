@@ -33,7 +33,7 @@ jobs:
       - run:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends libopus-dev
           pkg-config
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           install-only: true
       - run: golangci-lint config verify
