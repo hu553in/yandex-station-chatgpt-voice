@@ -36,7 +36,6 @@ jobs:
       - uses: golangci/golangci-lint-action@v10
         with:
           install-only: true
-      - run: golangci-lint config verify
       - uses: hu553in/repo-ops/.github/actions/setup-tools@main
         with:
           lefthook: 'true'

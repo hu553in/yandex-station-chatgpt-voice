@@ -2,9 +2,9 @@
 
 ## Scope and hardware
 
-The maintainer develops and tests this project on a Station Mini 2 (`YNDX-00020`) with firmware
-`0.369.1.46.4778262943.20261013.299`. This project stays a focused ChatGPT Voice bridge that
-preserves native Alice priority.
+The tested hardware and firmware setup is documented in
+[README.md](README.md#1-check-the-station-and-chatgpt). This project stays a focused ChatGPT Voice
+bridge that preserves native Alice priority.
 
 Use English for issues, pull requests, and documentation.
 
@@ -16,20 +16,16 @@ request.
 
 ## Pull request bar
 
-Every pull request must meet these requirements:
-
-- Send one focused change per pull request. Do not combine unrelated audio, transport, hardware, and
-  documentation changes.
-- Prefer the simplest clean solution. Keep diffs small and avoid large board-specific subsystems or
-  unconfigurable single-board workarounds that the maintainer cannot verify on hardware.
-- Preserve core invariants. Native Alice always takes priority. Credentials and session tokens stay
-  private and out of logs. Any new code path or build variant must have matching automated checks in
+- Send one focused, reviewed change per pull request. Keep diffs small and avoid board-specific
+  subsystems that the maintainer cannot verify on hardware.
+- Preserve core invariants: native Alice always takes priority, credentials and session tokens stay
+  private and out of logs, and new code paths or build variants have automated checks in
   `make check`.
-- AI-assisted code is welcome, and unreviewed or bloated diffs are not. Review the whole diff,
-  simplify it to the smallest clean change, and state which Station model and firmware you tested
-  on, plus what remains untested. If you use a coding agent, have it follow [AGENTS.md](AGENTS.md).
-- Pull requests are squash-merged, so use a Conventional Commit pull request title such as
-  `fix: ...` or `docs: ...`.
+- AI-assisted code is welcome when reviewed and trimmed to the smallest clean diff. State which
+  Station model and firmware you tested on and what remains untested. Have coding agents follow
+  [AGENTS.md](AGENTS.md).
+- Pull requests are squash-merged, so use a Conventional Commit title such as `fix: ...` or
+  `docs: ...`.
 
 The maintainer may close pull requests outside project scope and implement a reported finding
 separately with credit. Large or board-specific extras belong in a fork.
@@ -46,6 +42,4 @@ to check Conventional Commit messages, and the `pre-commit` hook runs `make chec
 re-stages the affected staged files.
 
 Never commit or post `config.mk`, `session.json`, cookies, tokens, local paths, or local IPs in pull
-requests, issues, or logs. Report security vulnerabilities privately through
-[GitHub Security Advisories](https://github.com/hu553in/yandex-station-chatgpt-voice/security/advisories/new),
-not in public issues.
+requests, issues, or logs. Report security vulnerabilities privately per [SECURITY.md](SECURITY.md).

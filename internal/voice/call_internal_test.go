@@ -253,7 +253,7 @@ func answerLocalOffer(ctx context.Context, t *testing.T, a, b *peer, offer strin
 }
 
 func TestCancellationDuringICEGathering(t *testing.T) {
-	blackhole, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	blackhole, err := (&net.ListenConfig{}).ListenPacket(t.Context(), "udp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

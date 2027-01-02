@@ -445,7 +445,7 @@ print(json.dumps({
     "user_prompted_once": notes == [browser_login.PROMPT],
     "no_requests_left_chatgpt_fixture": not external,
 }))
-"""  # noqa: E501
+"""  # noqa: E501 - embedded login page fixture
 
 
 @unittest.skipUnless(

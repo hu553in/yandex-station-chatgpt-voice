@@ -82,8 +82,9 @@ package can be older than this project requires. With the default
 [automatic toolchain selection](https://go.dev/doc/toolchain), `make build` downloads the required
 Go version from `go.mod`.
 
-For another Linux distribution, install Git, make, curl, tar, Python 3, pkg-config, `adb`, uv, and
-Go at the version declared in [`go.mod`](go.mod) or newer. Native Windows setup is not covered here.
+For another Linux distribution, install Git, make, curl, tar, Python 3.10 or newer, pkg-config,
+`adb`, uv, and Go at the version declared in [`go.mod`](go.mod) or newer. Native Windows setup is
+not covered here.
 
 </details>
 
@@ -253,22 +254,17 @@ cd ~/Projects/yandex-station-chatgpt-voice
 make connect
 ```
 
-| Command         | Action                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------- |
-| `make status`   | Inspect root, files, process, runtime files, and saved token expiry.                   |
-| `make start`    | Start the installed client. Leave an already running client alone.                     |
-| `make stop`     | Stop ChatGPT and pause boot startup until `make start`. Keep Alice available.          |
-| `make restart`  | Stop and start the client. Apply new settings.                                         |
-| `make login`    | Sign in again. A running client uses the new session from its next call.               |
-| `make rollback` | Restore the saved previous binary and leave it stopped. Keep the session and settings. |
-| `make logs`     | Follow the client log. Ctrl+C stops following, not the client.                         |
+| Command         | Action                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make status`   | Inspect root, files, process, runtime files, and saved token expiry.                                                                                        |
+| `make start`    | Save current settings for subsequent boots and start the installed client; leave an already running client unchanged.                                       |
+| `make stop`     | Stop ChatGPT and pause boot startup until `make start`. Keep Alice available.                                                                               |
+| `make restart`  | Stop and start the client to apply new settings immediately.                                                                                                |
+| `make login`    | Sign in again (for example after signing out everywhere or changing your password). A running client uses the new session from its next call.               |
+| `make rollback` | Restore the saved previous binary and leave it stopped. Keep the session and settings.                                                                      |
+| `make logs`     | Follow `/tmp/yandex-station-chatgpt-voice.log` (UTC timestamps, rotated to `.1` at 512 KiB). Ctrl+C stops following (may print `Canceled`), not the client. |
 
-Logs use **UTC timestamps** and live at `/tmp/yandex-station-chatgpt-voice.log`. Ctrl+C in the log
-viewer can print `Canceled`; the client keeps running. For an ADB shell, run `make shell`. For the
-full command list, run `make help`.
-
-Worker output rotates between the log and its `.1` file, with 512 KiB per segment. `make logs`
-continues to follow the current log after rotation.
+For an ADB shell, run `make shell`. For the full command list, run `make help`.
 
 ### Start after a Station reboot
 
@@ -316,12 +312,6 @@ expired token is normal between calls; the next call renews it. The expiry is **
 metadata**, not proof that ChatGPT accepts the session. An opaque token or unavailable expiry shows
 `unknown`. The token itself is not printed.
 
-### Sign in again
-
-Run `make login` again when the log says `run make login`. This happens, for example, after you sign
-out of ChatGPT on all devices or change your password. No rebuild, reinstall, or restart is needed:
-a running client uses the new session from its next call.
-
 ### Update the client
 
 In the project folder, run:
@@ -354,7 +344,8 @@ BACKEND_MODEL = gpt-6-thinking
 BACKEND_THINKING_EFFORT = extended
 ```
 
-Save the file, then run `make restart`. No rebuild, reinstall, or new sign-in is needed.
+Save the file, then run `make restart` to apply changes now (`make start` saves them for subsequent
+boots without restarting a running client). No rebuild, reinstall, or new sign-in is needed.
 
 - Missing or exactly empty values use the defaults.
 - `BACKEND_THINKING_EFFORT = disabled` omits the thinking-effort parameter. Only that exact value
@@ -405,13 +396,9 @@ If you tried `yandex-station-root`, share the result in
 [Root compatibility reports](https://github.com/hu553in/yandex-station-root/issues/10).
 
 For a Voice problem, run `make status`. If root ADB works, open a
-[Voice issue](https://github.com/hu553in/yandex-station-chatgpt-voice/issues/new). Include the model
-code, full firmware version, relevant status lines such as `Runtime missing`, and the commit you
-built from if known.
-
-If a client log is available, include relevant lines from `make logs`. Review them first because
-they can contain conversation diagnostics. Keep your session file, sign-in cookies, and token
-private.
+[Voice issue](https://github.com/hu553in/yandex-station-chatgpt-voice/issues/new) and attach the
+redacted status, log, and build details requested in the form. Keep your session file, sign-in
+cookies, and token private.
 
 <details>
 <summary>ADB cannot connect, or ADB command failed</summary>
@@ -468,20 +455,18 @@ If `processed capture queue overflow` appears in the log, [update the client](#u
 <details>
 <summary>Sign-in or Voice setup fails</summary>
 
-| Error                                                                       | Next action                                                                              |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `Install the client first` or `cannot use browser sign-in`                  | Run `make install`, then `make login` again.                                             |
-| `Cannot start Chrome` or `CHROME must be the full path`                     | Install Google Chrome, or set `CHROME` as described in [sign in](#4-sign-in-to-chatgpt). |
-| `No ChatGPT sign-in found yet`                                              | Finish signing in until your chats appear in that window, then press Enter again.        |
-| Google says the browser or app may not be secure                            | Try another sign-in method that ChatGPT offers in that window.                           |
-| `edge challenged session renewal` or `session renewal HTTPS request failed` | Check the [Station's network route](#1-check-the-station-and-chatgpt).                   |
-| `session renewal timed out`                                                 | Wait for any `make login` to finish. Retry and check the network if the timeout repeats. |
-| `run make login`                                                            | Run `make login`. A running client uses the new session from its next call.              |
-| `received a Cloudflare challenge`                                           | Check the [Station's network route](#1-check-the-station-and-chatgpt).                   |
-| `voice signaling returned HTTP 403`                                         | Try browser Voice with the same account and network route as the Station.                |
-| `voice signaling HTTPS request failed`                                      | Check the [Station's network route](#1-check-the-station-and-chatgpt).                   |
-| `voice connection setup timed out`                                          | Run `make logs` and note the setup stage as described below.                             |
-| `voice signaling returned HTTP` 400 or 422, or `voice session error`        | Restore the voice settings to defaults, restart, and check service compatibility.        |
+| Error                                                                                                                                                   | Next action                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `Install the client first` or `cannot use browser sign-in`                                                                                              | Run `make install`, then `make login` again.                                             |
+| `Cannot start Chrome` or `CHROME must be the full path`                                                                                                 | Install Google Chrome, or set `CHROME` as described in [sign in](#4-sign-in-to-chatgpt). |
+| `No ChatGPT sign-in found yet`                                                                                                                          | Finish signing in until your chats appear in that window, then press Enter again.        |
+| Google says the browser or app may not be secure                                                                                                        | Try another sign-in method that ChatGPT offers in that window.                           |
+| `edge challenged session renewal`, `session renewal HTTPS request failed`, `received a Cloudflare challenge`, or `voice signaling HTTPS request failed` | Check the [Station's network route](#1-check-the-station-and-chatgpt).                   |
+| `session renewal timed out`                                                                                                                             | Wait for any `make login` to finish. Retry and check the network if the timeout repeats. |
+| `run make login`                                                                                                                                        | Run `make login`. A running client uses the new session from its next call.              |
+| `voice signaling returned HTTP 403`                                                                                                                     | Try browser Voice with the same account and network route as the Station.                |
+| `voice connection setup timed out`                                                                                                                      | Run `make logs` and note the setup stage as described below.                             |
+| `voice signaling returned HTTP` 400 or 422, or `voice session error`                                                                                    | Restore the voice settings to defaults, restart, and check service compatibility.        |
 
 For a setup timeout, include the `stage` from `make logs`. Check the
 [network route](#1-check-the-station-and-chatgpt) for ICE, HTTPS, or WebRTC stages. For
@@ -568,34 +553,34 @@ Root access and the original Alice services remain.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open an issue or pull request.
 
 Normal installation does not need these checks. In addition to the tools from
-[step 2](#2-prepare-the-computer), install [Bun](https://bun.sh/docs/installation), host Opus, a C
-compiler, and the lint and hook tools (`golangci-lint`, `shfmt`, `shellcheck`, `lefthook`,
-`actionlint`, and `cocogitto` for the optional commit-msg hook):
+[step 2](#2-prepare-the-computer) (Python 3.10 or newer), install
+[Bun](https://bun.sh/docs/installation), host Opus, a C compiler, and the lint tools
+(`golangci-lint` v2, `shfmt`, `shellcheck`, `lefthook`, and `actionlint`):
 
 ```bash
 # macOS, with Command Line Tools already installed
-brew install opus golangci-lint shfmt shellcheck lefthook actionlint cocogitto
+brew install opus golangci-lint shfmt shellcheck lefthook actionlint
 ```
 
 ```bash
-# Ubuntu (also install Bun, golangci-lint, lefthook, actionlint, and cocogitto)
+# Ubuntu (also install Bun, golangci-lint v2, lefthook, and actionlint)
 sudo apt-get install -y build-essential libopus-dev pkg-config shfmt shellcheck
 ```
 
 ```bash
 make install-deps
-lefthook install
 make check
 ```
 
-Run `make check-fix` to apply supported fixes before the full check; `make check-static-fix` applies
-autofixes before `make check-static`.
+Run `make check-static` to skip Go module checks, vulnerability audits, tests, and the ARM build.
+Append `-fix` to either target to apply fixes first. For optional Git hooks, install Cocogitto
+(`cog`) and run `lefthook install`.
 
 `make check` uses local fixtures and does not need a browser, Station, or ChatGPT. To check
 installed Chrome against a synthetic local page:
 
 ```bash
-STATION_BROWSER_TEST=1 uv run --locked python -B -m unittest discover -s tools -p 'test_browser_login.py'
+STATION_BROWSER_TEST=1 uv run --locked pytest --no-cov tools/test_browser_login.py
 ```
 
 Add `STATION_BROWSER_HEADED=1` to watch the window, or `CHROME=/path/to/chrome` to test another

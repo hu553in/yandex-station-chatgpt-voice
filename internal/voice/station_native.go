@@ -51,7 +51,11 @@ func modelOverlay(stock string) (directory string, result error) {
 			return directory, symlinkErr
 		}
 	}
-	if writeFileErr := os.WriteFile(filepath.Join(directory, "flags.txt"), []byte(text), 0600); writeFileErr != nil {
+	if writeFileErr := os.WriteFile(
+		filepath.Join(directory, "flags.txt"),
+		[]byte(text),
+		privateFileMode,
+	); writeFileErr != nil {
 		return directory, writeFileErr
 	}
 	return directory, nil

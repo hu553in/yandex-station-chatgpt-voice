@@ -168,17 +168,10 @@ linters:
     inamedparam:
       skip-single-param: true
 
-    mnd:
-      ignored-functions:
-        - os.Chmod
-        - os.Mkdir.*
-        - os.WriteFile
-
     nakedret:
       max-func-lines: 0
 
     nolintlint:
-      allow-no-explanation: [funlen, gocognit]
       require-explanation: true
       require-specific: true
 
@@ -198,6 +191,7 @@ linters:
       os-temp-dir: true
 
   exclusions:
+    # Allow standard library error-handling idioms such as deferred close calls and fmt writes.
     presets:
       - std-error-handling
     rules:
@@ -208,6 +202,7 @@ linters:
       - path: '_test\.go'
         text: 'G(101|302|304):'
         linters: [gosec]
+      # Internal CLI packages do not maintain a public Go package doc surface.
       - text: 'should have a package comment'
         linters: [revive]
       - text:
@@ -215,6 +210,7 @@ linters:
         linters: [revive]
       - path: '_test\.go'
         linters:
+          # Tests keep deferred fixture cleanup, long table cases, and literal strings inline.
           - errcheck
           - funlen
           - goconst
@@ -223,4 +219,3 @@ linters:
           - gocognit
           - gocyclo
           - nestif
-          - noctx

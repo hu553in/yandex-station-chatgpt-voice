@@ -166,7 +166,7 @@ start_client() {
     [ "$running" = 1 ] || die 'Client exited during startup; inspect its log.'
     echo 'Client started.'
 }
-""".replace("__LIBS__", shlex.quote(LIBS))  # noqa: E501
+""".replace("__LIBS__", shlex.quote(LIBS))  # noqa: E501 - embedded Station shell script
 
 
 def boot_check():
@@ -241,7 +241,7 @@ else
     mv -f {shlex.quote(stage)} "$app/client"
     echo 'Previous client restored and stopped. Use make start to activate.'
 fi
-""",  # noqa: E501
+""",  # noqa: E501 - embedded Station shell script
     )
     print(output.decode(errors="replace").strip())
 
@@ -259,7 +259,7 @@ boot_scripts_ok || die 'Boot scripts not recognized; autostart was not installed
 [ -f "$app/start.sh" ] && [ ! -L "$app/start.sh" ] || die 'Run make start once first.'
 LD_LIBRARY_PATH=__LIBS__ "$app/client" supervise --help >/dev/null 2>&1 || die 'Install the supervised client first.'
 [ "$present" = 0 ] || { echo 'Autostart already enabled.'; exit 0; }
-""".replace("__LIBS__", shlex.quote(LIBS))  # noqa: E501
+""".replace("__LIBS__", shlex.quote(LIBS))  # noqa: E501 - embedded Station shell script
         if enable
         else """
 [ "$present" = 1 ] || { echo 'Autostart already disabled.'; exit 0; }
@@ -291,7 +291,7 @@ if [ -e "$hook" ] || [ -L "$hook" ]; then
     [ -f "$hook" ] && [ ! -L "$hook" ] && cmp -s "$hook" {shlex.quote(stage)} || die 'Boot hook is not ours; inspect before changing it.'
     present=1
 fi
-"""  # noqa: E501
+"""  # noqa: E501 - embedded Station shell script
         + operation
         + """
 mkdir "$system_lock" || die 'Persistence lock exists; inspect before retrying.'
@@ -449,7 +449,7 @@ def owned(nonce):
         COMMON
         + f"""
 [ ! -L "$lock" ] && [ "$(cat "$lock/owner")" = {shlex.quote(nonce)} ] || die 'Mutation lock ownership changed.'
-"""  # noqa: E501
+"""  # noqa: E501 - embedded Station shell script
     )
 
 
@@ -505,7 +505,7 @@ if [ -f "$app/client" ] && ! cmp -s "$app/client" {shlex.quote(stage)}; then
 fi
 mv -f {shlex.quote(stage)} "$app/client"
 echo 'Client installed and stopped. Use make start or make install restart to activate.'
-""",  # noqa: E501
+""",  # noqa: E501 - embedded Station shell script
     )
     print(output.decode(errors="replace").strip())
 
@@ -521,7 +521,7 @@ case "$(LD_LIBRARY_PATH={shlex.quote(LIBS)} "$app/client" help 2>/dev/null)" in
 *'make login'*) ;;
 *) die 'The installed client cannot use browser sign-in. Run make install first.' ;;
 esac
-""",  # noqa: E501
+""",  # noqa: E501 - embedded Station shell script
     )
 
 
@@ -579,7 +579,7 @@ def import_sign_in(args, nonce, stage, local, data):
 chmod 600 {shlex.quote(stage)}
 [ -f "$app/client" ] && [ ! -L "$app/client" ] && [ -x "$app/client" ] || die 'Install the client first: make install.'
 LD_LIBRARY_PATH={shlex.quote(LIBS)} "$app/client" auth import --session-json {shlex.quote(stage)} 2>&1
-""",  # noqa: E501
+""",  # noqa: E501 - embedded Station shell script
     )
     print(output.decode(errors="replace").strip())
 
@@ -615,7 +615,7 @@ for path in /lib/ld-linux-armhf.so.3 /usr/bin/aplay /dev/snd \
     /system/vendor/quasar/libs/libyandex_evil.so /system/vendor/quasar/spotter_models/activation/yandex; do
     if [ -r "$path" ]; then echo "Runtime present $path"; else echo "Runtime missing $path"; fi
 done
-""",  # noqa: E501
+""",  # noqa: E501 - embedded Station shell script
     )
     print(output.decode(errors="replace").strip())
     output = adb_shell(
@@ -633,7 +633,7 @@ else
     echo 'Autostart disabled.'
 fi
 if [ -e "$app/stopped" ] || [ -L "$app/stopped" ]; then echo 'Autostart paused by stop, install or rollback.'; fi
-""",  # noqa: E501
+""",  # noqa: E501 - embedded Station shell script
     )
     print(output.decode(errors="replace").strip())
 

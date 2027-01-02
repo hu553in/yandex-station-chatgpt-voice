@@ -51,7 +51,7 @@ verify_process() {
                 station.COMMON + overrides,
                 station.COMMON
                 + overrides
-                + f'\nawk() {{ echo ro; }}\nmount() {{ echo "$*" >> {shlex.quote(str(root / "mounts"))}; }}\nsync() {{ :; }}\n',  # noqa: E501
+                + f'\nawk() {{ echo ro; }}\nmount() {{ echo "$*" >> {shlex.quote(str(root / "mounts"))}; }}\nsync() {{ :; }}\n',  # noqa: E501 - embedded fake shell helper
             )
         if (root / "init-supported").exists():
             script = script.replace(station.boot_check(), "boot_scripts_ok() { return 0; }\n")
@@ -81,7 +81,7 @@ verify_process() {
             ]
             shutil.copyfile(*paths)
             return b""
-        if command[0] != "shell" or len(command) != 2:  # noqa: PLR2004
+        if command[0] != "shell" or len(command) != 2:
             raise AssertionError("Unexpected fake ADB command")
         lexer = shlex.shlex(command[1], posix=True, punctuation_chars=";")
         if [next(lexer), next(lexer)] != ["sh", "-c"]:
@@ -141,7 +141,7 @@ class BootScriptTest(unittest.TestCase):
                     station.COMMON,
                     "set -eu\n"
                     + f"app={shlex.quote(str(app))}\nlock={shlex.quote(str(lock))}\n"
-                    + f"start_client() {{ printf '%s\\n' \"$@\" > {shlex.quote(str(launched))}; }}\n",  # noqa: E501
+                    + f"start_client() {{ printf '%s\\n' \"$@\" > {shlex.quote(str(launched))}; }}\n",  # noqa: E501 - embedded fake shell helper
                 )
             )
             (app / "stopped").touch()
@@ -553,7 +553,7 @@ class LaunchSettingsTest(FakeStationTest):
 class LoginTest(FakeStationTest):
     def test_login_passes_chrome_literally_and_imports_on_the_station(self):
         marker = self.root / "MUST_NOT_RUN"
-        chrome = f"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome; touch {marker} `touch {marker}` $(touch {marker}) $HOME"  # noqa: E501
+        chrome = f"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome; touch {marker} `touch {marker}` $(touch {marker}) $HOME"  # noqa: E501 - literal shell injection fixture
         self.configure(source=f"define CHROME\n{chrome.replace('$', '$$')}\nendef\n")
         result = subprocess.run(  # noqa: S603 - local test fixture with fixed make argv
             [  # noqa: S607 - fixed local make fixture

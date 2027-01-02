@@ -14,8 +14,9 @@ JOBS ?= 2
 -include config.mk
 export GO UV PYTHON JOBS MAKE
 
-C_FILES := $(wildcard internal/voice/*.c internal/voice/*.h internal/voice/testdata/*.c)
 GO_HOST := CGO_ENABLED=1 GOOS="$$($(GO) env GOHOSTOS)" GOARCH="$$($(GO) env GOHOSTARCH)"
+
+C_FILES := git grep -z --untracked -Il '' -- '*.c' '*.h'
 
 start restart: export VOICE := $(VOICE)
 start restart: export BACKEND_MODEL := $(BACKEND_MODEL)
@@ -60,30 +61,29 @@ help:
 .PHONY: install-deps
 install-deps:
 	$(GO) mod download
-	$(UV) sync --all-groups --locked
+	$(UV) sync --locked
 
 .PHONY: lint
 lint:
-	$(host-check)
 	bun fmt --check
+	$(GO_HOST) golangci-lint config verify
 	$(GO_HOST) golangci-lint fmt --diff
 	$(GO_HOST) golangci-lint run
 	$(UV) run --locked ruff check
 	$(UV) run --locked ruff format --check
-	$(UV) run --locked clang-format --dry-run --Werror $(C_FILES)
-	shfmt -d tools/build-arm.sh
-	shellcheck -s sh tools/build-arm.sh
+	$(C_FILES) | xargs -0 -r $(UV) run --locked clang-format --dry-run --Werror --
+	shfmt -d tools
+	shfmt -f=0 tools | xargs -0 -r shellcheck --
 
 .PHONY: lint-fix
 lint-fix:
-	$(host-check)
 	bun fmt
 	$(GO_HOST) golangci-lint run --fix
 	$(GO_HOST) golangci-lint fmt
 	$(UV) run --locked ruff check --fix
 	$(UV) run --locked ruff format
-	$(UV) run --locked clang-format -i $(C_FILES)
-	shfmt -w tools/build-arm.sh
+	$(C_FILES) | xargs -0 -r $(UV) run --locked clang-format -i --
+	shfmt -w tools
 
 .PHONY: check-types
 check-types:
@@ -100,27 +100,23 @@ check-deps:
 
 .PHONY: check-vulns
 check-vulns:
-	$(host-check)
 	$(GO_HOST) $(GO) tool govulncheck -tags=nolibopusfile ./...
-	$(UV) tool run --python '>=3.13' --exclude-newer 3d --no-build 'pysentry-rs>=0.5.1' .
+	$(UV) run --locked pysentry-rs .
 
 .PHONY: check-c
 check-c:
-	@if [ "$$(uname -s)" = Darwin ]; then \
-		$(UV) run --locked clang-tidy internal/voice/station_native.c internal/voice/testdata/spotter_abi.c -- -std=c11 -Wall -Wextra -Werror -isysroot "$$(xcrun --show-sdk-path)"; \
-	else \
-		$(UV) run --locked clang-tidy internal/voice/station_native.c internal/voice/testdata/spotter_abi.c -- -std=c11 -Wall -Wextra -Werror; \
-	fi
-
-define host-check
-	@command -v cc >/dev/null || { echo 'Install a host C compiler (cc) before native checks.' >&2; exit 1; }
-	@pkg-config --exists opus || { echo 'Install host Opus and pkg-config before native checks.' >&2; exit 1; }
-endef
+	@tidy_flags=(-std=c11 -Wall -Wextra -Werror); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+		tidy_flags+=(-isysroot "$$(xcrun --show-sdk-path)"); \
+	fi; \
+	git grep -z --untracked -Il '' -- '*.c' | \
+	while IFS= read -r -d '' file; do \
+		$(UV) run --locked clang-tidy "./$$file" -- "$${tidy_flags[@]}"; \
+	done
 
 .PHONY: test
 test:
-	PYTHONDONTWRITEBYTECODE=1 $(UV) run --locked --no-dev python -m unittest discover -s tools -p 'test_*.py'
-	$(host-check)
+	$(UV) run --locked pytest
 	$(GO_HOST) $(GO) test -mod=readonly -tags=nolibopusfile -race -count=1 -timeout=60s ./...
 
 .PHONY: check-static
@@ -141,7 +137,7 @@ check-fix: lint-fix
 
 .PHONY: build
 build:
-	sh tools/build-arm.sh build
+	sh tools/build-arm.sh
 
 .PHONY: clean
 clean:
